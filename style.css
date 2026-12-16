@@ -137,7 +137,7 @@ a { color: var(--brand); text-underline-offset: 2px; }
 @media (min-width: 900px) {
   .lock { grid-template-columns: minmax(380px, 1fr) 1.15fr; padding: 0; }
   .lock-card { margin: 32px; background: none; border: 0; }
-  .lock-visuel { position: sticky; top: 0; display: flex; align-items: flex-end; width: 100%; height: 100dvh; padding: 48px; overflow: hidden; background: var(--nuit); color: #fff; }
+  .lock-visuel { position: sticky; top: 0; align-self: start; display: flex; align-items: flex-end; width: 100%; height: 100dvh; padding: 48px; overflow: hidden; background: var(--nuit); color: #fff; }
   .lock-visuel p { position: relative; font-family: var(--titre); font-size: clamp(34px, 3.6vw, 52px); font-weight: 700; line-height: 1.08; letter-spacing: -.02em; }
   .lock-visuel svg { position: absolute; top: 5%; right: -12%; width: 96%; height: auto; }
 }
