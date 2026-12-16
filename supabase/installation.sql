@@ -172,7 +172,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 5 $$;
+returns integer language sql stable set search_path = '' as $$ select 6 $$;
 
 -- Retrouve la ville indiquée, ou l'ajoute avec son pays et sa position.
 create or replace function public.ville_declaree(infos jsonb)
@@ -203,9 +203,11 @@ declare
   complet text := left(regexp_replace(trim(coalesce(infos->>'nom', '')), '\s+', ' ', 'g'), 80);
   v_statut text := infos->>'statut';
   accord  boolean := coalesce(infos->>'accord', '') = 'true';
+  v_tel   text := left(trim(coalesce(infos->>'tel', '')), 30);
   trouvee text; fiche uuid;
 begin
   if complet = '' then return; end if;
+  if v_tel !~ '^\+[0-9 ]{7,29}$' then v_tel := ''; end if;
   if v_statut is null or v_statut not in ('Nouveau', 'En intégration', 'Membre') then v_statut := 'Nouveau'; end if;
 
   trouvee := public.ville_declaree(infos);
@@ -218,10 +220,10 @@ begin
     update public.membres set compte_id = compte where id = fiche;
     return;
   end if;
-  insert into public.membres (prenom, nom, ville, statut, email, ajoute_par, ajoute_par_id, compte_id, consentement, consentement_le, consentement_par)
+  insert into public.membres (prenom, nom, ville, statut, email, tel, ajoute_par, ajoute_par_id, compte_id, consentement, consentement_le, consentement_par)
   values (split_part(complet, ' ', 1),
           case when accord then trim(substr(complet, length(split_part(complet, ' ', 1)) + 1)) else '' end,
-          trouvee, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end,
+          trouvee, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end, case when accord then v_tel else '' end,
           case when accord then complet else split_part(complet, ' ', 1) end, compte, compte,
           accord, case when accord then current_date end, case when accord then complet end);
 end;
@@ -237,6 +239,7 @@ begin
   if not public.est_valide() then raise exception 'Compte non validé.'; end if;
   if coalesce(infos->>'accord', '') <> 'true' then raise exception 'Votre accord est nécessaire pour enregistrer ces informations.'; end if;
   if coalesce(infos->>'statut', '') not in ('Nouveau', 'En intégration', 'Membre') then raise exception 'Choisissez votre statut.'; end if;
+  if coalesce(infos->>'tel', '') !~ '^\+[0-9 ]{7,29}$' then raise exception 'Indiquez votre numéro de téléphone avec son indicatif.'; end if;
   lieu := public.ville_declaree(infos);
   if lieu is null then raise exception 'Indiquez votre pays et votre ville.'; end if;
   select p.nom, u.email into complet, courriel from public.profils p join auth.users u on u.id = p.id where p.id = moi;
@@ -247,7 +250,7 @@ begin
     perform public.creer_fiche_inscription(moi, courriel, infos || jsonb_build_object('nom', complet));
     select id into fiche from public.membres where compte_id = moi order by cree_le limit 1;
   end if;
-  update public.membres set ville = lieu, statut = infos->>'statut', tel = left(trim(coalesce(infos->>'tel', '')), 30), maj_le = now(),
+  update public.membres set ville = lieu, statut = infos->>'statut', tel = infos->>'tel', maj_le = now(),
     consentement = true, consentement_le = coalesce(consentement_le, current_date), consentement_par = coalesce(consentement_par, complet)
    where id = fiche;
   perform set_config('mbock.import', '', true);

@@ -102,12 +102,14 @@
     </form>
 
     <form class="lock-form" data-form="signup" hidden>
+      <p class="lock-intro">Tous les champs sont obligatoires.</p>
       <label class="inp"><span>Prénom et nom</span><input name="nom" autocomplete="name" maxlength="80" required></label>
       <div class="duo">
         <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
-        <label class="inp"><span>Ville</span><input name="ville" list="dlVillesInscription" maxlength="60" autocomplete="off" placeholder="Votre ville" required></label>
+        <label class="inp"><span>Ville</span><select name="ville" autocomplete="off" required></select></label>
       </div>
-      <datalist id="dlVillesInscription"></datalist>
+      <p class="consigne">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
+      <div class="inp"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
         <option value="">Choisir…</option><option value="Nouveau">Nouveau : je découvre l'équipe</option>
         <option value="En intégration">En intégration : je commence à participer</option><option value="Membre">Membre de l'équipe</option></select></label>
@@ -115,7 +117,7 @@
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
       <label class="case"><input name="accord" type="checkbox" required>
-        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
       <p class="lock-intro">Un administrateur validera votre demande avant l'ouverture de votre accès.</p>
       <div class="err" role="alert"></div>
       <button class="btn primary lock-go" type="submit">Créer mon compte</button>
@@ -521,14 +523,14 @@
   <form id="infosForm">
     <div class="form-grid">
       <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
-      <label class="inp"><span>Ville</span><input name="ville" list="dlVillesInfos" maxlength="60" autocomplete="off" placeholder="Votre ville" required></label>
-      <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
+      <label class="inp"><span>Ville</span><select name="ville" autocomplete="off" required></select></label>
+      <p class="consigne full">Tous les champs sont obligatoires. Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
+      <label class="inp full"><span>Votre statut dans l'équipe</span><select name="statut" required>
         <option value="">Choisir…</option><option value="Nouveau">Nouveau</option><option value="En intégration">En intégration</option><option value="Membre">Membre de l'équipe</option></select></label>
-      <label class="inp"><span>Téléphone (facultatif)</span><input name="tel" type="tel" maxlength="30" autocomplete="tel"></label>
+      <div class="inp full"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="case full"><input name="accord" type="checkbox" required>
         <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
     </div>
-    <datalist id="dlVillesInfos"></datalist>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
       <button class="btn ghost" type="button" id="infosAnnuler">Annuler</button>
@@ -558,7 +560,7 @@
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
     son e-mail, la date et le contexte de la rencontre, son étape d'intégration, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone s'il le donne, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

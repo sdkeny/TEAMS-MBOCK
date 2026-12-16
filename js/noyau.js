@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 5;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 6;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -383,20 +383,60 @@ const chargerVilles = () => villesPretes ||= new Promise(ok => {
   document.head.append(n);
 });
 const villeConnue = (nom, pays) => MONDE.villes.find(x => x[1] === pays && norm(x[0]) === norm(nom));
-/* Ville déclarée par la personne elle-même : prise dans la liste, donc placée sur la carte. */
-async function lieuDeclare(f) {
+/* Pays, ville et téléphone déclarés par la personne elle-même (inscription, « Mes informations »).
+   La ville vient de la liste : elle est donc toujours placée sur la carte. */
+const ZERO_LOCAL = new Set("33 590 596 594 262 32 41 49 44 31 43 46 353 212 213 61 243 234 233 254 27 90 81 40 972 20 255 256 94 84".split(" "));   // 06… devient +33 6…
+async function remplirVillesDe(f, choix = "") {
+  const pays = f.pays.value, sel = f.ville;
+  if (!villesPretes) { options(sel, [["Chargement…", ""]]); sel._sig = null; }
   await chargerVilles();
-  const pays = f.pays.value, saisie = f.ville.value.trim(), v = villeConnue(saisie, pays) || ETAT.villes.filter(x => x.pays === pays && norm(x.nom) === norm(saisie)).map(x => [x.nom, pays, x.lat, x.lon])[0];
-  if (!v && MONDE.villes.some(x => x[1] === pays)) return { erreur: `« ${saisie} » n'est pas dans la liste pour ce pays. Choisissez une ville proposée, ou la plus proche de chez vous.` };
-  return { pays, ville: v ? v[0] : saisie, lat: v?.[2], lon: v?.[3] };
+  if (f.pays.value !== pays) return;                             // pays changé entre-temps
+  const grandes = MONDE.villes.slice(0, MONDE.principales).filter(v => v[1] === pays).map(v => v[0]).sort(alpha);
+  const toutes = MONDE.villes.filter(v => v[1] === pays).map(v => v[0]).sort(alpha);
+  if (!toutes.length) toutes.push(pays);                         // territoire sans ville répertoriée
+  if (choix && !toutes.includes(choix)) toutes.unshift(choix);
+  const groupe = (titre, noms) => { const g = h("optgroup", { label: titre }); g.append(...noms.map(n => new Option(n, n))); return g; };
+  sel._sig = null;
+  sel.replaceChildren(new Option("Choisir…", ""), ...(toutes.length > 40 && grandes.length ? [groupe("Principales villes", grandes), groupe("Toutes les villes, de A à Z", toutes)] : toutes.map(n => new Option(n, n))));
+  sel.value = choix;
+  const ind = MONDE.indicatifs;
+  if (!ind) return;
+  options(f.indicatif, Object.keys(ind).map(p => [`+${ind[p]} ${p}`, p]));
+  if (ind[pays]) f.indicatif.value = pays;
 }
-/* Pays et ville liés : changer de pays vide la ville et renouvelle les suggestions. */
-function lierPaysVille(f, liste) {
+function lierPaysVille(f) {
   options(f.pays, MONDE.pays.map(p => [p[0], p[0]]));
   $$("option", f.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
   f.pays.value = "France";
-  f.pays.addEventListener("change", () => { f.ville.value = ""; suggererVilles(liste, f.pays.value); });
-  f.ville.addEventListener("focus", () => suggererVilles(liste, f.pays.value));
+  f.pays.addEventListener("change", () => remplirVillesDe(f));
+}
+/* Sépare « +33 6 12… » en indicatif et numéro, pour préremplir le formulaire. */
+function separerTel(f, tel) {
+  const ind = MONDE.indicatifs || {}, net = (tel || "").replace(/[^\d+]/g, "");
+  if (!net.startsWith("+")) { f.tel.value = tel || ""; return; }
+  const possibles = Object.keys(ind).filter(p => net.startsWith("+" + ind[p])).sort((a, b) => ind[b].length - ind[a].length || (b === f.pays.value) - (a === f.pays.value) || (b === "France") - (a === "France"));
+  if (!possibles.length) { f.tel.value = tel; return; }
+  f.indicatif.value = possibles[0];
+  f.tel.value = net.slice(1 + ind[possibles[0]].length).replace(/^(\d)((?:\d\d)+)$/, (_, a, r) => a + r.replace(/(\d\d)/g, " $1")) ;
+}
+/* Renvoie { pays, ville, lat, lon, tel } ou { erreur }. */
+async function infosDeclarees(f) {
+  await chargerVilles();
+  const ind = MONDE.indicatifs;
+  if (!ind) return { erreur: "Les listes n'ont pas pu être chargées. Vérifiez votre connexion Internet, puis rechargez la page." };
+  const pays = f.pays.value, ville = f.ville.value;
+  if (!ville) return { erreur: "Choisissez votre ville." };
+  const b = MONDE.pays.find(p => p[0] === pays)[1], e = ETAT.villes.find(x => x.pays === pays && x.nom === ville);
+  const v = villeConnue(ville, pays) || (e ? [e.nom, pays, e.lat, e.lon] : [ville, pays, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2]);
+  /* Un numéro tapé avec son + ou son 00 garde son propre indicatif. */
+  const saisi = f.tel.value.trim();
+  if (/[^\d\s().+/-]/.test(saisi)) return { erreur: "Le numéro de téléphone ne doit contenir que des chiffres." };
+  let n = saisi.replace(/[^\d+]/g, "").replace(/^00/, "+"), code = ind[f.indicatif.value];
+  if (n.startsWith("+" + code)) n = n.slice(1 + code.length);
+  if (n.startsWith("+")) return /^\+\d{8,15}$/.test(n) ? { pays, ville: v[0], lat: v[2], lon: v[3], tel: n } : { erreur: "Vérifiez votre numéro de téléphone." };
+  if (ZERO_LOCAL.has(code)) n = n.replace(/^0/, "");
+  if (!/^\d{6,12}$/.test(n) || (code === "33" && n.length !== 9)) return { erreur: code === "33" ? "Le numéro de téléphone doit avoir 10 chiffres, par exemple 06 12 34 56 78." : "Vérifiez votre numéro de téléphone : il semble trop court ou trop long." };
+  return { pays, ville: v[0], lat: v[2], lon: v[3], tel: `+${code} ${n.length % 2 ? n[0] + n.slice(1).replace(/(\d\d)/g, " $1") : n.replace(/(\d\d)(?=\d)/g, "$1 ")}` };
 }
 async function suggererVilles(liste, pays) {
   await chargerVilles();

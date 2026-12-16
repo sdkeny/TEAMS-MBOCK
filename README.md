@@ -34,7 +34,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
 | Nommer les administrateurs (4 au plus), supprimer un compte actif | | | | ✓ |
 
-À l'inscription, la personne indique son pays, sa ville et son statut : sa fiche est créée
+À l'inscription, la personne indique son pays, sa ville, son téléphone et son statut : sa fiche est créée
 et comptée sur la carte aussitôt. Si un administrateur refuse la demande, la fiche est effacée.
 
 Sans l'accord de la personne, la base n'accepte que son prénom et sa ville.

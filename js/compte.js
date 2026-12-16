@@ -69,10 +69,10 @@ function afficherDonnees() {
   $("#accNom").textContent = moi.nom;
   $("#accMail").textContent = moi.email || "";
   $("#accRole").textContent = suisSuper() ? "Administrateur principal" : suisAdmin() ? "Administrateur" : "Membre";
-  const fiche = maFiche();
-  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, fiche.tel].filter(Boolean).join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
-  $("#btnInfos").textContent = fiche ? "Modifier mes informations" : "Compléter mes informations";
-  $("#btnInfos").classList.toggle("primary", !fiche);
+  const fiche = maFiche(), complet = !!fiche?.tel;
+  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, fiche.tel || "téléphone à compléter"].join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
+  $("#btnInfos").textContent = complet ? "Modifier mes informations" : "Compléter mes informations";
+  $("#btnInfos").classList.toggle("primary", !complet);
   if (!suisAdmin()) return;
   afficherComptes();
   afficherConservation();
@@ -151,19 +151,19 @@ $("#btnMdp").addEventListener("click", async () => {
 
 /* ---------- Mes informations : pays, ville, statut ---------- */
 const maFiche = () => ETAT.membres.filter(m => m.compte_id === moi.id).sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || ""))[0];
-$("#btnInfos").addEventListener("click", () => {
+$("#btnInfos").addEventListener("click", async () => {
   const f = $("#infosForm"), m = maFiche();
   f.reset();
   $(".err", f).textContent = "";
+  if (m) f.pays.value = paysDe(m.ville);
+  ouvrirModal("mInfos", "#infosForm [name=pays]");
+  await remplirVillesDe(f, m?.ville);
   if (m) {
-    f.pays.value = paysDe(m.ville);
-    f.ville.value = m.ville;
     f.statut.value = m.statut;                       // « À relancer » n'est pas proposé : la personne choisit
     if (f.statut.selectedIndex < 0) f.statut.value = "";
-    f.tel.value = m.tel;
+    separerTel(f, m.tel);
     f.accord.checked = m.consentement;
   }
-  ouvrirModal("mInfos", "#infosForm [name=pays]");
 });
 $("#infosAnnuler").addEventListener("click", () => { $("#infosForm").reset(); ouvrirDonnees(); });
 $("#infosForm").addEventListener("submit", async e => {
@@ -171,10 +171,10 @@ $("#infosForm").addEventListener("submit", async e => {
   const f = e.target, err = $(".err", f), btn = e.submitter;
   err.textContent = "";
   btn.disabled = true;
-  const lieu = await lieuDeclare(f);
+  const infos = await infosDeclarees(f);
   btn.disabled = false;
-  if (lieu.erreur) { err.textContent = lieu.erreur; return; }
-  if (!await ecrire(btn, () => sb.rpc("completer_ma_fiche", { infos: { ...lieu, statut: f.statut.value, tel: f.tel.value.trim(), accord: f.accord.checked } }), ["villes", "membres"], err)) return;
+  if (infos.erreur) { err.textContent = infos.erreur; return; }
+  if (!await ecrire(btn, () => sb.rpc("completer_ma_fiche", { infos: { ...infos, statut: f.statut.value, accord: f.accord.checked } }), ["villes", "membres"], err)) return;
   f.reset();
   if (!$("#mInfos").hidden) ouvrirDonnees();
   toast("Vos informations sont enregistrées.");
@@ -398,6 +398,7 @@ function ongletAuth(nom) {
   $$("#authTabs .tab").forEach(t => { t.classList.toggle("on", t.dataset.auth === nom); t.setAttribute("aria-pressed", t.dataset.auth === nom); });
   $("#authTabs").hidden = nom === "reset" || nom === "attente";
   $("#attente").hidden = nom !== "attente";
+  if (nom === "signup" && !form(nom).ville.value) remplirVillesDe(form(nom));
   (nom === "attente" ? $("#attenteVerifier") : $("input", form(nom))).focus();
 }
 $("#lock").addEventListener("click", e => {
@@ -431,13 +432,13 @@ form("login").addEventListener("submit", e => occupe(e, "Vérification…", asyn
 form("signup").addEventListener("submit", e => occupe(e, "Création…", async f => {
   const nom = f.nom.value.trim().replace(/\s+/g, " "), mail = f.mail.value.trim();
   if (nom.split(" ").length < 2) return "Indiquez votre prénom et votre nom.";
-  const lieu = await lieuDeclare(f);
-  if (lieu.erreur) return lieu.erreur;
+  const infos = await infosDeclarees(f);
+  if (infos.erreur) return infos.erreur;
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
-  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...lieu, statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
+  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...infos, statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
   f.reset();
-  suggererVilles($("#dlVillesInscription"), f.pays.value);
+  remplirVillesDe(f);
   if (!data.session) {
     ongletAuth("login");
     form("login").mail.value = mail;
@@ -564,8 +565,8 @@ async function ouvrirSession(session) {
 }
 
 async function demarrer() {
-  lierPaysVille(form("signup"), $("#dlVillesInscription"));
-  lierPaysVille($("#infosForm"), $("#dlVillesInfos"));
+  lierPaysVille(form("signup"));
+  lierPaysVille($("#infosForm"));
   options($("#dlPays"), MONDE.pays.map(p => [p[0], p[0]]));
   $$(".super-name").forEach(n => { n.textContent = CONFIG.superAdmin; });
   $(".rgpd-responsable").textContent = CONFIG.responsable || `L'association porteuse de l'équipe Mbock, représentée sur ce site par ${CONFIG.superAdmin}.`;

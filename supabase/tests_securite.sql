@@ -138,9 +138,9 @@ begin
 
   -- Inscription avec pays, ville et statut : la fiche est créée et placée.
   insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ins@test.invalid',
-    '{"nom":"Inès Marie Test","pays":"Pays Test","ville":"Ville Inscription","lat":4.5,"lon":9.5,"statut":"Membre","accord":true}');
+    '{"nom":"Inès Marie Test","pays":"Pays Test","ville":"Ville Inscription","lat":4.5,"lon":9.5,"statut":"Membre","tel":"+237 6 11 22 33 44","accord":true}');
   select count(*) into n from public.membres m join public.villes v on v.nom = m.ville
-   where m.compte_id = ins and m.prenom = 'Inès' and m.nom = 'Marie Test' and m.statut = 'Membre' and m.email = 'ins@test.invalid' and m.consentement and v.pays = 'Pays Test' and v.lat = 4.5;
+   where m.compte_id = ins and m.prenom = 'Inès' and m.nom = 'Marie Test' and m.statut = 'Membre' and m.email = 'ins@test.invalid' and m.tel = '+237 6 11 22 33 44' and m.consentement and v.pays = 'Pays Test' and v.lat = 4.5;
   if n <> 1 then raise exception 'ÉCHEC : fiche d''inscription absente ou incomplète'; end if;
   if (select valide from public.profils where id = ins) then raise exception 'ÉCHEC : l''inscription ne doit pas ouvrir l''accès'; end if;
   perform pg_temp.essai('inscrit en attente lit les fiches', ins, 'select 1 from public.membres', 'rien');
@@ -151,12 +151,13 @@ begin
   perform pg_temp.essai('admin refuse la demande', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
   -- « Mes informations » : sa propre fiche seulement.
-  perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"0611","accord":true,"nom":"Faux Nom"}'')', 'ok');
-  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"En intégration","tel":"","accord":true}'')', 'ok');
-  select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'En intégration' and tel = '' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
+  perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"+33 6 11 22 33 44","accord":true,"nom":"Faux Nom"}'')', 'ok');
+  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"En intégration","tel":"+33 6 99 88 77 66","accord":true}'')', 'ok');
+  select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'En intégration' and tel = '+33 6 99 88 77 66' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
   if n <> 1 or (select count(*) from public.membres where compte_id = bob) <> 1 then raise exception 'ÉCHEC : fiche personnelle incorrecte'; end if;
-  perform pg_temp.essai('statut interdit', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"super","accord":true}'')', 'refus');
-  perform pg_temp.essai('sans accord', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre"}'')', 'refus');
+  perform pg_temp.essai('sans téléphone', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
+  perform pg_temp.essai('statut interdit', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"super","tel":"+33 6 99 88 77 66","accord":true}'')', 'refus');
+  perform pg_temp.essai('sans accord', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","tel":"+33 6 99 88 77 66"}'')', 'refus');
   perform pg_temp.essai('compte en attente complète sa fiche', att, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
   perform pg_temp.essai('visiteur complète une fiche', null, 'select public.completer_ma_fiche(''{}'')', 'refus');
   perform pg_temp.essai('appel direct de ville_declaree', bob, 'select public.ville_declaree(''{"pays":"X","ville":"Y"}'')', 'refus');
