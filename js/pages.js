@@ -1,0 +1,803 @@
+"use strict";
+/* =======================================================================
+   TEAMS MBOCK — les cinq pages et la fiche d'une personne
+   ======================================================================= */
+
+/* ======================= Indicateurs ======================= */
+function kpis(hote, cartes) {
+  $(hote).replaceChildren(...cartes.map(([label, valeur, sous]) =>
+    h("div", { class: "kpi" }, h("dt", null, label), h("dd", { class: "k-value" }, typeof valeur === "number" ? nombre(valeur) : valeur), h("dd", { class: "k-sub" }, sous))));
+}
+const vide = (texte, ...actions) => h("div", { class: "empty" }, h("p", null, texte), actions);
+const btnAjouter = (texte, action) => h("button", { class: "btn", type: "button", "data-action": action }, texte);
+const btnIcone = (nom, label, action, classe = "") => h("button", { class: "btn icon ghost " + classe, type: "button", "aria-label": label, title: label, onclick: action }, ico(nom));
+
+/* ======================= Accueil ======================= */
+/* Silhouette de la France et, une fois connecté, les villes de l'équipe. */
+function dessinerFrance(svg, vs = []) {
+  const p = MONDE.pays.find(x => x[0] === "France");
+  if (!p) return;
+  const [o, su, e, n] = p[1], kx = Math.cos((su + n) / 2 * Math.PI / 180), ech = 300 / (n - su), W = (e - o) * kx * ech + 24;
+  const max = Math.max(1, ...vs.map(v => v.fiches));
+  svg.setAttribute("viewBox", `0 0 ${W.toFixed(0)} 324`);
+  svg.replaceChildren(
+    s("path", { d: p[2], class: "silhouette", transform: `translate(${12 - o * kx * ech} ${12 + n * ech}) scale(${kx * ech} ${ech})` }),
+    ...vs.filter(v => typeof v.lat === "number" && typeof v.lon === "number").map(v =>
+      s("circle", { class: "point", cx: ((v.lon - o) * kx * ech + 12).toFixed(1), cy: ((n - v.lat) * ech + 12).toFixed(1), r: (3 + Math.sqrt(v.fiches / max) * 9).toFixed(1) })));
+}
+dessinerFrance($("#lockCarte"));
+$("#voirRelances").addEventListener("click", () => voirFiches({ statut: "À relancer" }));
+$("#voirFiches").addEventListener("click", () => voirFiches({}));
+
+function afficherAccueil() {
+  const { membres, sorties, prieres, retraites } = ETAT, st = compter(membres, "statut"), auj = aujourdhui();
+  const enCours = prieres.filter(p => !p.exauce), relances = membres.filter(m => m.statut === "À relancer");
+  $("#heroDate").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  $("#heroBonjour").textContent = `Bonjour ${(moi.nom || "").split(" ")[0]}`.trim();
+  dessinerFrance($("#heroCarte"), villes().filter(v => v.pays === "France" && v.fiches));
+
+  kpis("#kpiAccueil", [
+    ["Personnes suivies", membres.length, pluriel(st.get("Nouveau") || 0, "nouvelle personne", "nouvelles personnes")],
+    ["Villes actives", new Set(membres.map(m => m.ville)).size, `dans ${pluriel(new Set(membres.map(m => paysDe(m.ville))).size, "pays", "pays")}`],
+    ["Sorties", sorties.length, `${nombre(somme(sorties, "contacts"))} personnes rencontrées`],
+    ["Sujets de prière", enCours.length, `${pluriel(prieres.length - enCours.length, "sujet exaucé", "sujets exaucés")}`]
+  ]);
+
+  /* Les plus anciennes rencontres d'abord : ce sont elles qu'on risque d'oublier. */
+  const ligne = m => h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
+    h("span", { class: "av lg", "aria-hidden": "true" }, initiales(nomComplet(m))),
+    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, m.ville)),
+    h("span", { class: "quand" }, m.date_rencontre ? fmtCourt(m.date_rencontre) : ""));
+  const remplir = (id, lignes, texte) => $(id).replaceChildren(...(lignes.length ? lignes : [h("p", { class: "muted-line" }, texte)]));
+  remplir("#accRelances", relances.sort((a, b) => jour(a.date_rencontre).localeCompare(jour(b.date_rencontre))).slice(0, 5).map(ligne), "Personne à relancer pour le moment.");
+  $("#voirRelances").hidden = !relances.length;
+  $("#voirRelances").textContent = relances.length > 5 ? `Voir les ${nombre(relances.length)}` : "Tout voir";
+  remplir("#accArrivees", membres.filter(m => m.date_rencontre).sort(recent("date_rencontre")).slice(0, 5).map(ligne), "Aucune rencontre datée pour l'instant.");
+  remplir("#accPrieres", enCours.slice().sort(recent("confie_le")).slice(0, 5).map(p => {
+    const m = membre(p.membre_id);
+    return h("div", { class: "pray-line" }, h("div", { class: "body" }, h("div", { class: "txt" }, p.texte), h("div", { class: "pl-who" }, m ? `${nomComplet(m)}, ${m.ville}` : "Toute l'équipe")));
+  }), "Aucun sujet de prière en cours.");
+  const evenement = (iso, titre, detail, avenir) => h("div", { class: "evt" + (avenir ? " avenir" : "") }, boiteDate(iso), h("div", { class: "body" }, h("b", null, titre), h("div", { class: "pl-who" }, detail)));
+  const prochaines = retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).sort((a, b) => jour(a.date_debut).localeCompare(jour(b.date_debut))).slice(0, 2);
+  remplir("#accAgenda", [
+    ...prochaines.map(r => evenement(r.date_debut, r.titre, ["Retraite", r.lieu].filter(Boolean).join(" · "), true)),
+    ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, `Sortie à ${x.ville}`, `${pluriel(entier(x.contacts), "rencontre")} · ${pluriel(entier(x.decisions), "décision")}`))
+  ], "Ni retraite à venir ni sortie enregistrée.");
+
+  /* Photos choisies dans config.js, sinon les plus récentes des retraites. */
+  const photos = (CONFIG.photos.length ? CONFIG.photos : ETAT.retraites.slice().sort(recent("date_debut"))
+    .flatMap(r => (Array.isArray(r.images) ? r.images : []).map(src => ({ src, cap: r.titre })))).filter(p => photoSure(p.src)).slice(0, 8);
+  $("#galerieBloc").hidden = !photos.length;
+  const sig = JSON.stringify(photos), g = $("#gallery");
+  if (g._sig === sig) return;
+  g._sig = sig;
+  g.replaceChildren(...photos.map(p => h("a", { class: "shot", href: p.src, target: "_blank", rel: "noopener" },
+    h("img", { src: p.src, alt: p.cap || "Photo de l'équipe", loading: "lazy" }), p.cap ? h("span", { class: "cap", "aria-hidden": "true" }, p.cap) : null)));
+}
+
+/* ======================= Effectifs ======================= */
+let cartePays = "France";
+const villesOuvertes = new Map();      // ville → ouverte ou non, choisi par l'utilisateur
+
+function afficherEffectifs() {
+  const vs = villes(), parPays = compter(ETAT.membres, m => paysDe(m.ville));
+  const pays = [...parPays.keys()].sort((a, b) => parPays.get(b) - parPays.get(a) || alpha(a, b));
+  const total = ETAT.membres.length, fr = parPays.get("France") || 0, st = compter(ETAT.membres, "statut");
+
+  kpis("#kpiEffectifs", [
+    ["Personnes suivies", total, pluriel(vs.filter(v => v.fiches).length, "ville active", "villes actives")],
+    ["En France", fr, total ? `${Math.round(fr / total * 100)} % du total` : "—"],
+    ["Autres pays", total - fr, pluriel(pays.filter(p => p !== "France").length, "pays", "pays")],
+    ["À relancer", st.get("À relancer") || 0, `${pluriel(st.get("Nouveau") || 0, "nouveau", "nouveaux")} · ${nombre(st.get("En intégration") || 0)} en intégration`]
+  ]);
+
+  options($("#cartePays"), [["Monde entier", ""], ...[...new Set(["France", ...pays, cartePays])].filter(Boolean).map(p => [p, p])], cartePays);
+  options($("#fPays"), [["Tous les pays", ""], ...pays.map(p => [`${p} (${parPays.get(p)})`, p])], filtres.pays);
+  options($("#fVille"), [["Toutes les villes", ""], ...vs.filter(v => v.fiches && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${v.fiches})`, v.nom])], filtres.ville);
+  options($("#fStatut"), [["Tous les statuts", ""], ...STATUTS.map(x => [x.nom, x.nom])], filtres.statut);
+  if ($("#fQ").value !== filtres.q) $("#fQ").value = filtres.q;
+
+  afficherCarte(vs);
+  afficherBarres(vs);
+  afficherEvolution();
+  afficherParAnnee();
+  afficherListe(vs);
+}
+
+/* Onglets : carte, fiches, évolution. */
+function ouvrirOnglet(nom) {
+  $$("[data-volet]").forEach(n => { n.hidden = n.dataset.volet !== nom; });
+  $$("#ongletsEffectifs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
+}
+$("#ongletsEffectifs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) ouvrirOnglet(b.dataset.onglet); });
+
+/* Ouvre la liste des fiches avec ces filtres, d'où que l'on vienne. */
+function voirFiches(choix) {
+  cacherTip();
+  Object.assign(filtres, { q: "", statut: "", pays: "", ville: "" }, choix);
+  villesOuvertes.clear();
+  afficherEffectifs();
+  ouvrirOnglet("fiches");
+  if (vue !== "effectifs") allerVers("effectifs");
+  $("#ongletsEffectifs").scrollIntoView({ block: "start" });
+}
+const voirVille = ville => voirFiches({ ville });
+
+/* ---------- Effectif par ville ---------- */
+function afficherBarres(vs) {
+  const liste = vs.filter(v => (v.fiches || v.effectif) && (!cartePays || v.pays === cartePays));
+  const max = Math.max(1, ...liste.map(v => Math.max(v.fiches, v.effectif || 0)));
+  $("#barresVilles").replaceChildren(...(liste.length ? liste.map(v => {
+    const rec = v.effectif > v.fiches ? v.effectif : 0;
+    return h("li", null, h("button", { type: "button", onclick: () => voirVille(v.nom), "aria-label": `${v.nom} : ${pluriel(v.fiches, "fiche")}${rec ? ` sur ${rec} personnes recensées` : ""}` },
+      h("span", { class: "b-nom" }, v.nom),
+      h("span", { class: "b-piste" }, rec ? h("i", { class: "rec", style: `width:${rec / max * 100}%` }) : null, h("i", { style: `width:${v.fiches / max * 100}%` })),
+      h("span", { class: "b-val" }, v.fiches, rec ? h("small", null, ` / ${rec}`) : null)));
+  }) : [h("li", { class: "muted-line" }, "Aucune fiche dans ce pays pour l'instant.")]));
+}
+
+/* ---------- Carte ---------- */
+/* Zoom : k = agrandissement, (x, y) = décalage du fond, en unités du viewBox.
+   Les bulles gardent leur taille : en zoomant, les villes proches se séparent. */
+const zoom = { k: 1, x: 0, y: 0, max: 12, W: 460, H: 460, zone: null };
+
+/* Projection simple (équirectangulaire), cadrée sur le pays choisi ou le monde. */
+function afficherCarte(vs) {
+  const svg = $("#mapSvg"), cible = MONDE.pays.find(p => p[0] === cartePays);
+  let [o, su, e, n] = cible ? cible[1] : [-170, -56, 180, 78];
+  const manque = Math.max(0, 1.2 - Math.max(e - o, n - su)) / 2;          // très petits pays (Monaco…)
+  o -= manque; e += manque; su -= manque; n += manque;
+  const kx = cible ? Math.cos((su + n) / 2 * Math.PI / 180) : .85, W = cible ? 460 : 640, PAD = cible ? 22 : 4;
+  let ech = (W - 2 * PAD) / ((e - o) * kx), H = (n - su) * ech + 2 * PAD;
+  if (H > 480) { ech *= (480 - 2 * PAD) / (H - 2 * PAD); H = 480; }
+  H = Math.round(Math.max(H, cible ? 240 : 420));
+  const ox = (W - (e - o) * kx * ech) / 2, oy = (H - (n - su) * ech) / 2;
+  if (zoom.zone !== cartePays) Object.assign(zoom, { k: 1, x: 0, y: 0, zone: cartePays });
+  Object.assign(zoom, { W, H, max: cible ? 12 : 40 });
+  const px = lon => ((lon - o) * kx * ech + ox) * zoom.k + zoom.x, py = lat => ((n - lat) * ech + oy) * zoom.k + zoom.y;
+  const u = Math.min(1.5, Math.max(1, W / (svg.clientWidth || W)));      // textes lisibles sur petit écran
+
+  const actifs = new Set(vs.filter(v => v.fiches).map(v => v.pays));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (svg._cadre !== cartePays + [...actifs]) {           // le fond ne change que rarement
+    svg._cadre = cartePays + [...actifs];
+    const fond = s("g", { class: "fond" });
+    MONDE.pays.forEach(p => fond.append(s("path", { d: p[2], "data-pays": p[0], class: "pays" + ((cible ? p === cible : actifs.has(p[0])) ? " actif" : "") })));
+    svg.replaceChildren(fond, s("g", { class: "bulles" }));
+  }
+  $(".fond", svg).setAttribute("transform", `translate(${px(0)} ${py(0)}) scale(${kx * ech * zoom.k} ${ech * zoom.k})`);
+  svg.classList.toggle("zoome", zoom.k > 1);
+  $("#zoomMoins").disabled = $("#zoomReset").disabled = zoom.k <= 1;
+  $("#zoomPlus").disabled = zoom.k >= zoom.max;
+  const bulles = $(".bulles", svg), noms = [];
+  bulles.replaceChildren();
+  $("#carteMonde").hidden = !cible;
+  const ici = vs.filter(v => v.fiches && (!cible || v.pays === cartePays));
+  const places = ici.filter(v => typeof v.lat === "number" && typeof v.lon === "number");
+  const max = Math.max(1, ...places.map(v => v.fiches));
+  const pts = places.map(v => ({ v, x: px(v.lon), y: py(v.lat), r: (cible ? 4 : 3) + Math.sqrt(v.fiches / max) * (cible ? 16 : 9) }));
+  pts.forEach(p => bulles.append(avecTip(s("circle", { class: "bubble", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: p.r.toFixed(1) }), p.v.nom,
+    [["Fiches", nombre(p.v.fiches)], ...(p.v.effectif ? [["Recensés", nombre(p.v.effectif)]] : [])])));
+  $$(".bubble", bulles).forEach((c, i) => c.addEventListener("click", () => cible ? voirVille(pts[i].v.nom) : voirPays(pts[i].v.pays)));
+  /* Étiquettes : les plus grandes villes d'abord, autour de leur bulle, jamais l'une sur l'autre. */
+  const touche = b => noms.some(a => b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y)
+    || pts.some(p => p !== b.p && b.x < p.x + p.r * .8 && b.x + b.w > p.x - p.r * .8 && b.y < p.y + p.r * .8 && b.y + b.h > p.y - p.r * .8);
+  pts.forEach(p => {
+    if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
+    const w = (p.v.nom.length * 5.9 + 2) * u, ht = 12 * u;
+    const b = [[p.x + p.r + 3, p.y], [p.x - p.r - 3 - w, p.y], [p.x - w / 2, p.y - p.r - 2 - ht / 2], [p.x - w / 2, p.y + p.r + 2 + ht / 2]]
+      .map(([x, y]) => ({ x, y: y - ht / 2, w, h: ht, p })).find(c => c.x > 0 && c.x + w < W && c.y > 0 && c.y + ht < H && !touche(c));
+    if (!b) return;
+    noms.push(b);
+    bulles.append(s("text", { class: "bubble-label", x: b.x + w / 2, y: b.y + 9.5 * u, "font-size": 10.5 * u, "text-anchor": "middle" }, p.v.nom));
+  });
+  const hors = ici.filter(v => !places.includes(v));
+  const nb = somme(ici, "fiches"), lieu = cible ? cartePays : "Monde entier";
+  $("#carteResume").textContent = nb ? `${lieu} : ${pluriel(nb, "fiche")}, ${pluriel(ici.length, "ville")}.` : `${lieu} : aucune fiche pour l'instant.`;
+  $("#carteConseil").textContent = !cible ? "Cliquez sur un pays pour l'agrandir." : places.length ? "Cliquez sur une ville pour voir ses fiches." : "";
+  $("#carteNote").textContent = hors.length ? `Position inconnue, non placées sur la carte : ${hors.map(v => `${v.nom} (${v.fiches})`).join(", ")}.` : "";
+}
+/* Cadre la carte sur un pays (« » = le monde) et montre ses villes à côté. */
+let changementZone = 0;
+function voirPays(pays) {
+  if (pays === cartePays) return;
+  cartePays = pays;
+  changementZone = Date.now();
+  cacherTip();
+  afficherEffectifs();
+}
+$("#cartePays").addEventListener("change", e => voirPays(e.target.value));
+$("#carteMonde").addEventListener("click", () => { voirPays(""); $("#carteCadre").focus({ preventScroll: true }); });
+
+/* Change l'agrandissement en gardant immobile le point (cx, cy) de la carte. */
+function zoomer(facteur, cx = zoom.W / 2, cy = zoom.H / 2) {
+  const k = Math.min(zoom.max, Math.max(1, zoom.k * facteur)), f = k / zoom.k;
+  deplacer(cx - (cx - zoom.x) * f, cy - (cy - zoom.y) * f, k);
+}
+/* La carte ne sort jamais de son cadre. Un seul rendu par image affichée. */
+let imageCarte = 0;
+function deplacer(x, y, k = zoom.k) {
+  zoom.k = k;
+  zoom.x = Math.min(0, Math.max(zoom.W * (1 - k), x));
+  zoom.y = Math.min(0, Math.max(zoom.H * (1 - k), y));
+  cacherTip();
+  cancelAnimationFrame(imageCarte);
+  imageCarte = requestAnimationFrame(() => afficherCarte(villes()));
+}
+$("#zoomPlus").addEventListener("click", () => zoomer(1.7));
+$("#zoomMoins").addEventListener("click", () => zoomer(1 / 1.7));
+$("#zoomReset").addEventListener("click", () => { deplacer(0, 0, 1); $("#carteCadre").focus({ preventScroll: true }); });
+
+{ /* Souris, doigts et clavier */
+  const svg = $("#mapSvg"), cadre = $("#carteCadre"), doigts = new Map();
+  let glisse = false, ecart = 0, tAide;
+  const point = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * zoom.W / r.width, (e.clientY - r.top) * zoom.H / r.height]; };
+  const milieu = () => { const p = [...doigts.values()]; return [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2, Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1])]; };
+
+  /* La molette seule fait défiler la page ; avec Ctrl (ou deux doigts sur un pavé tactile), elle zoome. */
+  svg.addEventListener("wheel", e => {
+    if (!e.ctrlKey && !e.metaKey) {
+      $("#carteAide").classList.add("show");
+      clearTimeout(tAide); tAide = setTimeout(() => $("#carteAide").classList.remove("show"), 1200);
+      return;
+    }
+    e.preventDefault();
+    zoomer(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * .008), ...point(e));
+  }, { passive: false });
+  svg.addEventListener("dblclick", e => { if (Date.now() - changementZone > 600) zoomer(2, ...point(e)); });
+  svg.addEventListener("click", e => { const p = e.target.dataset.pays; if (p) voirPays(p); });
+  /* Nom et effectif du pays survolé (sauf celui déjà affiché en grand). */
+  svg.addEventListener("mousemove", e => {
+    const p = e.target.dataset.pays;
+    if (!p || p === cartePays || doigts.size) { if (!e.target.classList.contains("bubble")) cacherTip(); return; }
+    montrerTip(e, p, [["Fiches", nombre(ETAT.membres.filter(m => paysDe(m.ville) === p).length)]]);
+  });
+  svg.addEventListener("mouseleave", cacherTip);
+
+  svg.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    if (!doigts.size) glisse = false;
+    doigts.set(e.pointerId, point(e));
+    if (doigts.size === 2) { glisse = true; ecart = milieu()[2]; }
+  });
+  addEventListener("pointermove", e => {
+    const avant = doigts.get(e.pointerId);
+    if (!avant || doigts.size > 2) return;
+    const ici = point(e);
+    if (doigts.size === 2) {
+      const [x0, y0] = milieu();
+      doigts.set(e.pointerId, ici);
+      const [x1, y1, d] = milieu(), k = Math.min(zoom.max, Math.max(1, zoom.k * d / (ecart || d))), f = k / zoom.k;
+      ecart = d;
+      deplacer(x1 - (x0 - zoom.x) * f, y1 - (y0 - zoom.y) * f, k);
+    } else {
+      if (!glisse && Math.hypot(ici[0] - avant[0], ici[1] - avant[1]) < 5) return;     // simple clic qui tremble
+      glisse = true;
+      doigts.set(e.pointerId, ici);
+      if (zoom.k > 1) deplacer(zoom.x + ici[0] - avant[0], zoom.y + ici[1] - avant[1]);
+    }
+  });
+  ["pointerup", "pointercancel"].forEach(t => addEventListener(t, e => doigts.delete(e.pointerId)));
+  /* Après un glissement, ne pas ouvrir la ville qui se trouve sous le doigt. */
+  svg.addEventListener("click", e => { if (glisse) { e.stopPropagation(); glisse = false; } }, true);
+
+  cadre.addEventListener("keydown", e => {
+    if (e.target !== cadre || e.ctrlKey || e.metaKey || e.altKey) return;
+    const pas = 60, action = { "+": () => zoomer(1.7), "=": () => zoomer(1.7), "-": () => zoomer(1 / 1.7), "0": () => deplacer(0, 0, 1),
+      ...(zoom.k > 1 ? { ArrowLeft: () => deplacer(zoom.x + pas, zoom.y), ArrowRight: () => deplacer(zoom.x - pas, zoom.y),
+        ArrowUp: () => deplacer(zoom.x, zoom.y + pas), ArrowDown: () => deplacer(zoom.x, zoom.y - pas) } : {}) }[e.key];
+    if (action) { e.preventDefault(); action(); }
+  });
+  /* La taille des textes dépend de la largeur affichée. */
+  let largeur = 0;
+  new ResizeObserver(() => { const l = svg.clientWidth; if (l && l !== largeur && moi?.valide) { largeur = l; afficherCarte(villes()); } }).observe(svg);
+}
+
+/* ---------- Graphiques par année ---------- */
+function parAnnee() {
+  const compte = compter(ETAT.membres, m => parseInt((jour(m.date_rencontre) || jour(m.cree_le)).slice(0, 4), 10));
+  const annees = [...compte.keys()].filter(Number.isFinite);
+  if (!annees.length) return [];
+  const out = [], max = Math.max(...annees);
+  let cumul = 0;
+  for (let y = Math.max(Math.min(...annees), max - 60); y <= max; y++) out.push({ annee: y, nb: compte.get(y) || 0, val: (cumul += compte.get(y) || 0) });
+  return out;
+}
+function graduations(max) {
+  const brut = Math.max(1, max / 4), mag = Math.pow(10, Math.floor(Math.log10(brut)));
+  const pas = [1, 2, 5, 10].map(m => m * mag).find(x => x >= brut), out = [];
+  for (let v = 0; v <= max; v += pas) out.push(v);
+  return out;
+}
+const GR = { W: 460, H: 230, L: 38, R: 14, T: 14, B: 28 };
+function cadreGraphe(svg, maxV, xDe, annees) {
+  svg.setAttribute("viewBox", `0 0 ${GR.W} ${GR.H}`);
+  svg.replaceChildren();
+  const y = v => GR.T + (GR.H - GR.T - GR.B) * (1 - v / maxV), saut = Math.ceil(annees.length / 9);
+  graduations(maxV).forEach(t => svg.append(s("line", { class: "ch-grid", x1: GR.L, y1: y(t), x2: GR.W - GR.R, y2: y(t) }),
+    s("text", { class: "ch-tick", x: GR.L - 7, y: y(t) + 3.5, "text-anchor": "end" }, nombre(t))));
+  annees.forEach((a, i) => { if ((annees.length - 1 - i) % saut === 0) svg.append(s("text", { class: "ch-tick", x: xDe(i), y: GR.H - 8, "text-anchor": "middle" }, a)); });
+  return y;
+}
+function grapheVide(svg, texte) {
+  svg.setAttribute("viewBox", `0 0 ${GR.W} ${GR.H}`);
+  svg.replaceChildren(s("text", { class: "ch-empty", x: 230, y: 115, "text-anchor": "middle" }, texte));
+}
+const tableau = (entetes, lignes) => h("table", null, h("thead", null, h("tr", null, entetes.map(x => h("th", { scope: "col" }, x)))),
+  h("tbody", null, lignes.map(l => h("tr", null, l.map((c, i) => i ? h("td", null, nombre(c)) : h("th", { scope: "row" }, c))))));
+
+function afficherEvolution() {
+  const svg = $("#evoSvg"), data = parAnnee();
+  $("#evoTable").replaceChildren(tableau(["Année", "Total cumulé"], data.map(d => [d.annee, d.val])));
+  if (data.length < 2) return grapheVide(svg, data.length ? "Une seule année de données pour l'instant." : "Pas encore de données datées.");
+  const x = i => GR.L + (GR.W - GR.L - GR.R) * i / (data.length - 1);
+  const y = cadreGraphe(svg, Math.max(1, data.at(-1).val), x, data.map(d => d.annee));
+  const ligne = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.val).toFixed(1)}`).join(" ");
+  svg.append(s("path", { class: "ch-area", d: `${ligne} L${x(data.length - 1)} ${y(0)} L${x(0)} ${y(0)} Z` }), s("path", { class: "ch-line", d: ligne }));
+  data.forEach((d, i) => svg.append(avecTip(s("circle", { class: "ch-dot", cx: x(i), cy: y(d.val), r: 4 }), String(d.annee), [["Total", nombre(d.val)], ["Dont nouveaux", nombre(d.nb)]])));
+}
+function afficherParAnnee() {
+  const svg = $("#yearSvg"), data = parAnnee();
+  $("#yearTable").replaceChildren(tableau(["Année", "Nouvelles personnes"], data.map(d => [d.annee, d.nb])));
+  if (!data.length) return grapheVide(svg, "Pas encore de données datées.");
+  const bande = (GR.W - GR.L - GR.R) / data.length, bw = Math.min(46, bande * .62), cx = i => GR.L + bande * (i + .5);
+  const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.nb)), cx, data.map(d => d.annee)), base = y(0);
+  data.forEach((d, i) => {
+    if (!d.nb) return;
+    const bx = cx(i) - bw / 2, haut = y(d.nb), r = Math.min(3, bw / 2, base - haut);
+    svg.append(avecTip(s("path", { class: "ch-bar", d: `M${bx} ${base} V${haut + r} Q${bx} ${haut} ${bx + r} ${haut} H${bx + bw - r} Q${bx + bw} ${haut} ${bx + bw} ${haut + r} V${base} Z` }),
+      String(d.annee), [["Nouvelles personnes", nombre(d.nb)]]));
+  });
+}
+
+/* ---------- Liste des fiches ---------- */
+function afficherListe(vs) {
+  const q = norm(filtres.q), actif = !!(q || filtres.pays || filtres.ville || filtres.statut);
+  const prieres = new Map(), coms = compter(ETAT.commentaires, "membre_id"), pays = new Map(vs.map(v => [v.nom, v.pays]));
+  ETAT.prieres.forEach(p => { if (p.membre_id && !p.exauce) prieres.set(p.membre_id, (prieres.get(p.membre_id) || 0) + 1); });
+  const res = ETAT.membres.filter(m => (!filtres.pays || pays.get(m.ville) === filtres.pays) && (!filtres.ville || m.ville === filtres.ville) &&
+    (!filtres.statut || m.statut === filtres.statut) && (!q || norm(`${nomComplet(m)} ${m.ville} ${pays.get(m.ville)} ${m.note}`).includes(q)));
+  const parVille = new Map();
+  res.forEach(m => { if (!parVille.has(m.ville)) parVille.set(m.ville, []); parVille.get(m.ville).push(m); });
+  $("#resCount").textContent = `${pluriel(res.length, "fiche")} · ${pluriel(parVille.size, "ville")}`;
+  $("#fEffacer").hidden = !actif;
+
+  const hote = $("#list");
+  if (!ETAT.membres.length) return hote.replaceChildren(vide("Aucune fiche pour l'instant. Enregistrez la première personne rencontrée.", btnAjouter("Nouvelle fiche", "add-membre")));
+  if (!res.length) return hote.replaceChildren(vide("Aucune fiche ne correspond à ces filtres."));
+
+  const bloc = v => {
+    const liste = parVille.get(v.nom).sort((a, b) => alpha(nomComplet(a), nomComplet(b))), k = compter(liste, "statut");
+    const parDefaut = actif || res.length <= 30;
+    let corps = null;
+    const tete = h("button", { class: "city-head", type: "button" }, ico("chevron"), h("span", { class: "city-name" }, v.nom),
+      h("span", { class: "city-meta" }, pluriel(liste.length, "fiche"),
+        h("span", { class: "mini-stack", "aria-hidden": "true", title: STATUTS.filter(x => k.get(x.nom)).map(x => `${k.get(x.nom)} ${x.nom.toLowerCase()}`).join(" · ") },
+          STATUTS.filter(x => k.get(x.nom)).map(x => h("i", { style: `background:${x.couleur};flex:${k.get(x.nom)}` })))));
+    const n = h("div", { class: "city" }, tete);
+    const ouvrir = oui => {                    // les lignes ne sont créées qu'à l'ouverture
+      if (oui && !corps) n.append(corps = h("div", { class: "city-body" }, liste.map(m => ligneMembre(m, prieres.get(m.id), coms.get(m.id)))));
+      n.classList.toggle("open", oui);
+      tete.setAttribute("aria-expanded", oui);
+    };
+    tete.addEventListener("click", () => { const oui = !n.classList.contains("open"); villesOuvertes.set(v.nom, oui); ouvrir(oui); });
+    ouvrir(villesOuvertes.get(v.nom) ?? parDefaut);
+    return n;
+  };
+  const listees = vs.filter(v => parVille.has(v.nom)), groupes = [...new Set(listees.map(v => v.pays))];
+  hote.replaceChildren(...groupes.flatMap(p => [groupes.length > 1 ? h("h3", { class: "titre-pays" }, p) : null, ...listees.filter(v => v.pays === p).map(bloc)]).filter(Boolean));
+}
+function ligneMembre(m, nPri, nCom) {
+  return h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
+    h("span", { class: "av lg", "aria-hidden": "true" }, initiales(nomComplet(m))),
+    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, `${fmtCourt(m.date_rencontre)} · ajouté par ${m.ajoute_par}`)),
+    h("span", { class: "right" },
+      nPri ? h("span", { class: "count-ico", title: `${pluriel(nPri, "sujet")} de prière en cours` }, ico("prier"), nPri) : null,
+      nCom ? h("span", { class: "count-ico", title: pluriel(nCom, "commentaire") }, ico("bulle"), nCom) : null,
+      badge(m.statut)));
+}
+const badge = st => h("span", { class: "badge", style: `--c:${couleurStatut(st)}` }, h("i"), st);
+
+function filtrer(champ, valeur) { filtres[champ] = valeur; villesOuvertes.clear(); }
+let tq;
+$("#fQ").addEventListener("input", e => { filtrer("q", e.target.value); clearTimeout(tq); tq = setTimeout(() => afficherListe(villes()), 120); });
+$("#fPays").addEventListener("change", e => {
+  filtrer("pays", e.target.value); filtres.ville = "";
+  if (filtres.pays) cartePays = filtres.pays;
+  afficherEffectifs();
+});
+$("#fVille").addEventListener("change", e => { filtrer("ville", e.target.value); afficherListe(villes()); });
+$("#fStatut").addEventListener("change", e => { filtrer("statut", e.target.value); afficherListe(villes()); });
+$("#fEffacer").addEventListener("click", () => { Object.assign(filtres, { q: "", pays: "", ville: "", statut: "" }); villesOuvertes.clear(); afficherEffectifs(); $("#fQ").focus(); });
+
+/* ======================= Fiche d'une personne ======================= */
+function ouvrirFiche(id) {
+  const m = membre(id);
+  if (!m) return fermerTout();
+  const deja = ficheOuverte === id, ancien = deja ? $("#dBody .sujet-neuf") : null, avaitFocus = ancien && document.activeElement === ancien;
+  if (!deja) { memoriserFocus(); $("#cForm").reset(); }
+  ficheOuverte = id;
+  $("#dName").textContent = nomComplet(m);
+  $("#dSub").textContent = [m.ville, paysDe(m.ville) !== "France" ? paysDe(m.ville) : ""].filter(Boolean).join(", ");
+
+  const pri = prieresDe(id).sort((a, b) => (a.exauce - b.exauce) || recent("confie_le")(a, b));
+  const coms = commentairesDe(id).sort(recent("cree_le"));
+
+  const champ = h("input", { type: "text", class: "sujet-neuf", maxlength: "500", placeholder: "Nouveau sujet de prière", "aria-label": "Nouveau sujet de prière" });
+  if (ancien) champ.value = ancien.value;
+  const ajouter = async () => {
+    const texte = champ.value.trim();
+    if (!texte) return champ.focus();
+    if (await ecrire(btn, () => sb.from("prieres").insert({ membre_id: id, texte, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }))) {
+      champ.value = "";
+      await rafraichir("prieres");
+    }
+  };
+  const btn = bouton("Ajouter", "", ajouter);
+  champ.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ajouter(); } });
+
+  const statut = h("select", { "aria-label": "Statut" }, STATUTS.map(x => new Option(x.nom, x.nom, false, x.nom === m.statut)));
+  statut.addEventListener("change", async () => {
+    if (!await ecrire(statut, () => sb.from("membres").update({ statut: statut.value }).eq("id", id), ["membres"])) statut.value = m.statut;
+  });
+  const coord = (v, lien) => v ? h("a", { href: lien }, v) : null;
+  const ligne = (k, v) => v ? h("div", null, h("dt", null, k), h("dd", null, v)) : null;
+  const incomplet = !m.consentement && (m.nom || m.tel || m.email || m.note);
+
+  $("#dBody").replaceChildren(
+    h("dl", { class: "meta-list" }, ligne("Statut", statut),
+      ligne("Téléphone", coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne("E-mail", coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
+      ligne("Rencontre", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
+      ligne("Accord", m.consentement ? `Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? ` par ${m.consentement_par}` : ""}` : "Non recueilli"),
+      ligne("Ajouté par", m.ajoute_par)),
+    incomplet ? h("p", { class: "avis" }, "Cette fiche contient des coordonnées sans accord enregistré. Demandez l'accord de la personne, puis cochez la case dans « Modifier ».") : "",
+    h("div", { class: "btn-ligne" }, h("button", { class: "btn sm", type: "button", onclick: () => ouvrirMembre(m) }, ico("modifier"), "Modifier"),
+      suisAdmin() ? h("button", { class: "btn sm", type: "button", onclick: () => exporterFiche(m) }, ico("telecharger"), "Exporter") : null,
+      suisAdmin() ? h("button", { class: "btn sm danger", type: "button", onclick: e => supprimerFiche(m, e.currentTarget) }, ico("supprimer"), "Supprimer") : null),
+    h("h3", null, "Sujets de prière"),
+    h("div", null, pri.map(p => lignePriere(p, null))),
+    h("div", { class: "line-form" }, champ, btn),
+    h("h3", null, "Commentaires"),
+    h("div", null, coms.length ? coms.map(c => h("div", { class: "comment" }, h("span", { class: "av lg", "aria-hidden": "true" }, initiales(c.auteur)),
+      h("div", { class: "grow" }, h("div", { class: "meta" }, h("b", null, c.auteur), ` · ${fmtDate(c.cree_le)}`), h("div", { class: "txt" }, c.texte)),
+      peutCorriger(c.auteur_id) ? btnIcone("supprimer", "Supprimer ce commentaire", async () => {
+        if (await confirmer("Supprimer ce commentaire ?", c.texte.slice(0, 160))) ecrire(null, () => sb.from("commentaires").delete().eq("id", c.id), ["commentaires"]);
+      }) : null)) : h("div", { class: "muted-line" }, "Aucun commentaire pour l'instant.")));
+  if (avaitFocus) champ.focus();
+
+  if (!deja) {
+    $$(".modal").forEach(x => { x.hidden = true; });
+    $("#drawer").classList.add("show");
+    $("#dBody").scrollTop = 0;
+    majFond();
+    $("#drawer [data-close]").focus({ preventScroll: true });
+  }
+}
+async function supprimerFiche(m, btn) {
+  if (!await confirmer(`Supprimer la fiche de ${nomComplet(m)} ?`, "La fiche, ses commentaires et ses sujets de prière seront effacés définitivement.")) return;
+  if (!await ecrire(btn, () => sb.from("membres").delete().eq("id", m.id))) return;
+  fermerTout();
+  toast("Fiche supprimée.");
+  rafraichir("membres", "commentaires", "prieres");
+}
+
+const cTexte = $("#cForm textarea");
+$("#cForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const texte = cTexte.value.trim(), id = ficheOuverte;
+  if (!texte || !id) return;
+  if (await ecrire(e.submitter, () => sb.from("commentaires").insert({ membre_id: id, texte, auteur: moi.nom, auteur_id: moi.id }), ["commentaires"])) {
+    if (ficheOuverte === id) { cTexte.value = ""; cTexte.style.height = "auto"; }
+  }
+});
+cTexte.addEventListener("input", () => { cTexte.style.height = "auto"; cTexte.style.height = Math.min(130, cTexte.scrollHeight + 2) + "px"; });
+
+/* ---------- Création / modification d'une fiche ---------- */
+let ficheEditee = null;
+function majAccord() {
+  const f = $("#membreForm"), ok = f.consentement.checked, retrait = !ok && ficheEditee?.consentement;
+  $("#champsAccord").hidden = !ok;
+  $("#accordNote").textContent = retrait ? "À l'enregistrement, le nom, les coordonnées et le contexte seront effacés."
+    : ok ? "La date du jour et votre nom seront notés avec son accord." : "Sans son accord, seuls le prénom et la ville sont enregistrés.";
+  if (ok && ficheEditee?.consentement) $("#accordNote").textContent = `Accord recueilli le ${fmtDate(ficheEditee.consentement_le)}.`;
+  $("#accordNote").classList.toggle("alerte", !!retrait);
+}
+$("#membreForm").consentement.addEventListener("change", majAccord);
+function ouvrirMembre(m) {
+  const f = $("#membreForm");
+  f.reset();
+  ficheEditee = m;
+  $("#mMembreT").textContent = m ? `Modifier ${nomComplet(m)}` : "Nouvelle fiche";
+  remplirVilles(f, m ? m.ville : filtres.ville);
+  options($(".statut-choice", f), ["Nouveau", "En intégration", "Membre", "À relancer"].map(x => [x, x]));
+  f.statut.value = m ? m.statut : "Nouveau";
+  f.date.value = m ? jour(m.date_rencontre) : aujourdhui();
+  if (m) ["prenom", "nom", "tel", "email", "note"].forEach(k => { f[k].value = m[k] || ""; });
+  f.consentement.checked = !!m?.consentement;
+  $("#champPriere").hidden = !!m;
+  $(".err", f).textContent = "";
+  majAccord();
+  ouvrirModal("mMembre");
+}
+$("#membreForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), g = k => f[k].value.trim(), m = ficheEditee, accord = f.consentement.checked;
+  const saisie = { prenom: g("prenom"), statut: g("statut"), date_rencontre: g("date") || aujourdhui(), consentement: accord };
+  if (!saisie.prenom) { err.textContent = "Indiquez le prénom."; return; }
+  /* Sans accord, on n'envoie pas les coordonnées (la base les refuserait). */
+  if (accord) Object.assign(saisie, { nom: g("nom"), tel: g("tel"), email: g("email"), note: g("note") });
+  else if (!m) Object.assign(saisie, { nom: "", tel: "", email: "", note: "" });
+  if (m?.consentement && !accord && !await confirmer("Retirer l'accord de cette personne ?", "Son nom, ses coordonnées et le contexte de la rencontre seront effacés définitivement.", "Effacer ces données")) return;
+
+  e.submitter.disabled = true;
+  const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
+  e.submitter.disabled = false;
+  if (choix.erreur) { err.textContent = choix.erreur; return; }
+  saisie.ville = choix.ville;
+  const nomNeuf = norm(`${saisie.prenom} ${saisie.nom || ""}`);
+  if (saisie.nom && ETAT.membres.some(x => x.id !== m?.id && x.ville === choix.ville && norm(nomComplet(x)) === nomNeuf)) {
+    err.textContent = `Une fiche existe déjà à ce nom pour ${choix.ville}.`; return;
+  }
+  const res = await ecrire(e.submitter, () => m ? sb.from("membres").update(saisie).eq("id", m.id).select().single()
+    : sb.from("membres").insert({ ...saisie, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), [], err);
+  if (!res) return;
+  if (!m && accord && g("priere")) await ecrire(null, () => sb.from("prieres").insert({ membre_id: res.data.id, texte: g("priere"), auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }));
+  f.reset();
+  fermerTout();
+  await rafraichir("villes", "membres", "prieres");
+  toast(m ? "Fiche mise à jour." : "Fiche enregistrée.");
+  ouvrirFiche(res.data.id);
+});
+
+/* ======================= Prier ======================= */
+function lignePriere(p, m) {
+  const fait = !!p.exauce;
+  const bEx = bouton(fait ? "Rouvrir" : "Exaucé", "sm", () => ecrire(bEx, () => sb.from("prieres").update({ exauce: !fait, exauce_le: fait ? null : aujourdhui() }).eq("id", p.id), ["prieres"]));
+  return h("div", { class: "pray-line" + (fait ? " done" : "") },
+    h("div", { class: "body" }, h("div", { class: "txt" }, p.texte),
+      h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : "Toute l'équipe · ",
+        `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : "")),
+    h("div", { class: "act" }, bEx, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
+      if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
+    }) : null));
+}
+
+function afficherPrier() {
+  const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
+  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures;
+  kpis("#kpiPrier", [
+    ["Sujets en cours", enCours.length, equipe ? `dont ${equipe} pour toute l'équipe` : "confiés par des personnes suivies"],
+    ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"],
+    ["Heures de prière", fmtH(somme(heures, "heures")), pluriel(heures.length, "temps de prière", "temps de prière")],
+    ["Heures ce mois-ci", fmtH(somme(heures.filter(x => jour(x.date_priere).slice(0, 7) === moisCourant()), "heures")), new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })]
+  ]);
+  $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet en cours.")]));
+  $("#prayDone").replaceChildren(...(exauces.length ? exauces.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet exaucé pour l'instant.")]));
+
+  const objs = ETAT.objectifs.slice().sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || "")), parObj = new Map();
+  heures.forEach(x => parObj.set(x.objectif_id || "", (parObj.get(x.objectif_id || "") || 0) + Number(x.heures)));
+  options($("#heureObjectif"), [["Sans objectif", ""], ...objs.map(o => [o.nom, o.id])]);
+  $("#objList").replaceChildren(...(objs.length ? objs.map(o => carteObjectif(o, parObj.get(o.id) || 0)) : [h("div", { class: "muted-line" }, "Aucun objectif pour l'instant.")]));
+
+  const derniers = heures.slice().sort((a, b) => recent("date_priere")(a, b) || recent("cree_le")(a, b)).slice(0, 12);
+  $("#heureJournal").replaceChildren(...(derniers.length ? derniers.map(x => h("li", null,
+    h("span", { class: "j-date" }, fmtCourt(x.date_priere)), h("b", null, `${fmtH(Number(x.heures))} h`),
+    h("span", { class: "grow" }, [x.debut_le && x.fin_le ? `${fmtHeure(x.debut_le)} à ${fmtHeure(x.fin_le)}` : "", objs.find(o => o.id === x.objectif_id)?.nom || ""].filter(Boolean).join(" · ")),
+    suisAdmin() ? btnIcone("supprimer", "Supprimer ce temps de prière", async () => {
+      if (await confirmer("Supprimer ce temps de prière ?", `${fmtH(Number(x.heures))} h, le ${fmtDate(x.date_priere)}.`)) ecrire(null, () => sb.from("priere_heures").delete().eq("id", x.id), ["priere_heures"]);
+    }) : null)) : [h("li", { class: "muted-line" }, "Aucun temps de prière enregistré.")]));
+  $("#btnResetHeures").hidden = !suisAdmin() || !heures.length;
+}
+
+function carteObjectif(o, heures) {
+  const cible = Number(o.cible) || 0, pct = cible ? Math.min(100, heures / cible * 100) : 0, atteint = cible > 0 && heures >= cible;
+  return h("div", { class: "obj" + (atteint ? " reached" : "") },
+    h("div", { class: "obj-top" }, h("span", { class: "nom" }, o.nom), h("span", { class: "val" }, h("b", null, fmtH(heures)), cible ? ` / ${fmtH(cible)} h` : " h"),
+      suisAdmin() ? btnIcone("supprimer", `Supprimer l'objectif ${o.nom}`, async () => {
+        if (await confirmer(`Supprimer l'objectif « ${o.nom} » ?`, "Les heures déjà comptées restent dans le total, sans objectif.")) ecrire(null, () => sb.from("objectifs").delete().eq("id", o.id), ["objectifs", "priere_heures"]);
+      }) : null),
+    cible ? h("div", { class: "bar", role: "progressbar", "aria-label": o.nom, "aria-valuenow": Math.round(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: `width:${pct}%` })) : null,
+    cible ? h("div", { class: "obj-sous" }, atteint ? "Objectif atteint" : `${Math.floor(pct)} % · encore ${fmtH(cible - heures)} h`) : null);
+}
+
+$("#prForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = f.nextElementSibling, texte = f.texte.value.trim(), lie = norm(f.personne.value);
+  err.textContent = "";
+  if (!texte) return;
+  let membre_id = null;
+  if (lie) {
+    const trouves = ETAT.membres.filter(x => norm(`${nomComplet(x)}, ${x.ville}`) === lie || norm(nomComplet(x)) === lie);
+    if (!trouves.length) { err.textContent = "Personne introuvable. Choisissez un nom dans la liste, ou laissez vide pour toute l'équipe."; return; }
+    if (trouves.length > 1) { err.textContent = "Plusieurs personnes portent ce nom : choisissez celle de la bonne ville dans la liste."; return; }
+    membre_id = trouves[0].id;
+  }
+  if (await ecrire(e.submitter, () => sb.from("prieres").insert({ membre_id, texte, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }), ["prieres"], err)) f.reset();
+});
+
+$("#objForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, nom = f.nom.value.trim(), cible = parseFloat(f.cible.value);
+  if (nom && await ecrire(e.submitter, () => sb.from("objectifs").insert({ nom, cible: cible > 0 ? cible : null, cree_par: moi.nom, cree_par_id: moi.id }), ["objectifs"], f.nextElementSibling)) f.reset();
+});
+
+const fHeure = $("#heureForm");
+fHeure.addEventListener("input", () => {
+  const c = fHeure.debut.value && fHeure.fin.value ? creneau(fHeure.date.value || aujourdhui(), fHeure.debut.value, fHeure.fin.value) : null;
+  $("#heureLive").textContent = c && !fHeure.nb.value ? `Durée : ${fmtH(c.heures)} h${c.minuit ? ", jusqu'au lendemain" : ""}` : "";
+});
+fHeure.addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("#heureLive").nextElementSibling, nb = parseFloat(fHeure.nb.value), d = fHeure.debut.value, f = fHeure.fin.value;
+  const ligne = { date_priere: fHeure.date.value, objectif_id: fHeure.objectif.value || null, auteur: moi.nom, auteur_id: moi.id };
+  err.textContent = "";
+  if (nb > 0) ligne.heures = nb;
+  else if (d && f) {
+    const c = creneau(ligne.date_priere, d, f);
+    if (!c) { err.textContent = "Le début et la fin sont identiques."; return; }
+    Object.assign(ligne, { heures: Math.round(c.heures * 100) / 100, heure_debut: d, heure_fin: f, debut_le: c.debut.toISOString(), fin_le: c.fin.toISOString() });
+  } else { err.textContent = "Indiquez une heure de début et de fin, ou un nombre d'heures."; return; }
+  if (await ecrire(e.submitter, () => sb.from("priere_heures").insert(ligne), ["priere_heures"], err)) {
+    fHeure.nb.value = fHeure.debut.value = fHeure.fin.value = "";
+    $("#heureLive").textContent = "";
+  }
+});
+$("#btnResetHeures").addEventListener("click", async e => {
+  const btn = e.currentTarget;
+  if (await confirmer("Remettre toutes les heures à zéro ?", `${pluriel(ETAT.priere_heures.length, "temps de prière sera effacé", "temps de prière seront effacés")} définitivement, tous objectifs confondus.`, "Tout effacer"))
+    ecrire(btn, () => sb.from("priere_heures").delete().not("id", "is", null), ["priere_heures"]);
+});
+
+/* ======================= Évangélisation ======================= */
+const stat = (val, lab) => h("div", { class: "stat" }, h("b", null, nombre(val)), h("span", null, lab));
+const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString("fr-FR", { month: "short" }) : ""), h("small", null, d ? d.getFullYear() : "")); };
+
+function afficherEvangelisation() {
+  const liste = ETAT.sorties.slice().sort((a, b) => recent("date_sortie")(a, b) || recent("cree_le")(a, b)), nb = liste.length;
+  const contacts = somme(liste, "contacts"), mois = liste.filter(x => jour(x.date_sortie).slice(0, 7) === moisCourant());
+  kpis("#kpiSorties", [
+    ["Sorties", nb, nb ? `dans ${pluriel(new Set(liste.map(x => x.ville)).size, "ville")}` : "aucune enregistrée"],
+    ["Personnes rencontrées", contacts, nb ? `${(contacts / nb).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} par sortie en moyenne` : "—"],
+    ["Décisions", somme(liste, "decisions"), "depuis la première sortie"],
+    ["Sorties ce mois-ci", mois.length, pluriel(somme(mois, "contacts"), "personne rencontrée", "personnes rencontrées")]
+  ]);
+  $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune sortie enregistrée pour l'instant.", btnAjouter("Nouvelle sortie", "add-sortie"))]));
+}
+function carteSortie(x) {
+  return h("article", { class: "sortie" }, boiteDate(x.date_sortie),
+    h("div", { class: "main" }, h("h3", null, x.ville), h("div", { class: "lieu" }, [x.lieu, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
+    h("div", { class: "stats" }, stat(x.equipe, "équipe"), stat(x.contacts, "rencontres"), stat(x.decisions, "décisions")),
+    peutCorriger(x.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette sortie", () => ouvrirSortie(x)), btnIcone("supprimer", "Supprimer cette sortie", async () => {
+      if (await confirmer("Supprimer cette sortie ?", `${x.ville}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
+    })) : null,
+    x.note ? h("p", { class: "note-txt" }, x.note) : null);
+}
+let sortieEditee = null;
+function ouvrirSortie(x) {
+  const f = $("#sortieForm");
+  f.reset();
+  sortieEditee = x?.id || null;
+  $("#mSortieT").textContent = x ? "Modifier la sortie" : "Nouvelle sortie";
+  remplirVilles(f, x?.ville);
+  f.date.value = x ? jour(x.date_sortie) : aujourdhui();
+  if (x) ["lieu", "equipe", "contacts", "decisions", "note"].forEach(k => { f[k].value = x[k] || ""; });
+  $(".err", f).textContent = "";
+  ouvrirModal("mSortie");
+}
+$("#sortieForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), g = k => f[k].value.trim();
+  e.submitter.disabled = true;
+  const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
+  e.submitter.disabled = false;
+  if (choix.erreur) { err.textContent = choix.erreur; return; }
+  const ligne = { date_sortie: g("date"), ville: choix.ville, lieu: g("lieu"), equipe: entier(g("equipe")), contacts: entier(g("contacts")), decisions: entier(g("decisions")), note: g("note") };
+  if (!await ecrire(e.submitter, () => sortieEditee ? sb.from("sorties").update(ligne).eq("id", sortieEditee)
+    : sb.from("sorties").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["villes", "sorties"], err)) return;
+  f.reset();
+  fermerTout();
+  toast(sortieEditee ? "Sortie mise à jour." : "Sortie enregistrée.");
+});
+
+/* ======================= Retraites ======================= */
+function afficherRetraites() {
+  const auj = aujourdhui(), fin = r => r.date_fin || r.date_debut;
+  const avenir = ETAT.retraites.filter(r => fin(r) >= auj).sort((a, b) => a.date_debut.localeCompare(b.date_debut)), passees = ETAT.retraites.filter(r => fin(r) < auj).sort(recent("date_debut"));
+  const total = ETAT.retraites.length, proch = avenir[0];
+  kpis("#kpiRetraites", [
+    ["Prochaine retraite", proch ? fmtCourt(proch.date_debut) : "—", proch ? [proch.titre, proch.lieu].filter(Boolean).join(" · ") : "à planifier"],
+    ["Retraites vécues", passees.length, passees.length ? `${nombre(somme(passees, "participants"))} participations` : "aucune pour l'instant"],
+    ["Conversions", somme(passees, "conversions"), "pendant les retraites"],
+    ["Baptêmes", somme(passees, "baptemes"), "pendant les retraites"]
+  ]);
+  $("#avenirPanel").hidden = !avenir.length;
+  $("#retraiteAvenir").replaceChildren(...avenir.map((r, i) => carteRetraite(r, i === 0)));
+  $("#retraitePasse").replaceChildren(...(passees.length ? passees.map(r => carteRetraite(r, false))
+    : [total ? vide("Aucune retraite passée pour l'instant.") : vide("Aucune retraite enregistrée pour l'instant.", btnAjouter("Nouvelle retraite", "add-retraite"))]));
+}
+function carteRetraite(r, prochaine) {
+  const periode = r.date_fin && r.date_fin !== r.date_debut ? `Du ${fmtDate(r.date_debut)} au ${fmtDate(r.date_fin)}` : fmtDate(r.date_debut);
+  const chiffres = [["participants", r.participants], ["invités", r.invites], ["conversions", r.conversions], ["baptêmes", r.baptemes]].filter(([, v]) => Number(v) > 0);
+  const photos = (Array.isArray(r.images) ? r.images : []).filter(photoSure);
+  return h("article", { class: "retraite" + (prochaine ? " prochaine" : "") },
+    h("div", { class: "top" }, boiteDate(r.date_debut),
+      h("div", { class: "main" }, prochaine ? h("span", { class: "pill" }, "Prochaine retraite") : null, h("h3", null, r.titre || "Retraite"), h("div", { class: "meta" }, [periode, r.lieu].filter(Boolean).join(" · "))),
+      peutCorriger(r.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette retraite", () => ouvrirRetraite(r)), btnIcone("supprimer", "Supprimer cette retraite", async () => {
+        if (!await confirmer(`Supprimer « ${r.titre} » ?`, photos.length ? "Ses photos seront effacées aussi." : "Cette action est définitive.")) return;
+        if (await ecrire(null, () => sb.from("retraites").delete().eq("id", r.id), ["retraites"])) effacerPhotos(photos);
+      })) : null),
+    r.theme ? h("p", { class: "theme" }, h("b", null, "Thème : "), r.theme) : null,
+    r.note ? h("p", { class: "rnote" }, r.note) : null,
+    chiffres.length ? h("div", { class: "stats" }, chiffres.map(([l, v]) => stat(v, l))) : null,
+    photos.length ? h("div", { class: "photos" }, photos.map((url, i) => h("a", { href: url, target: "_blank", rel: "noopener" }, h("img", { src: url, alt: `${r.titre}, photo ${i + 1}`, loading: "lazy" })))) : null,
+    h("div", { class: "foot" }, `ajouté par ${r.ajoute_par}`));
+}
+
+let retraiteEditee = null, photosGardees = [];
+function ouvrirRetraite(r) {
+  const f = $("#retraiteForm");
+  f.reset();
+  retraiteEditee = r;
+  photosGardees = r && Array.isArray(r.images) ? [...r.images] : [];
+  $("#mRetraiteT").textContent = r ? "Modifier la retraite" : "Nouvelle retraite";
+  f.debut.value = r ? jour(r.date_debut) : "";
+  if (r) { f.fin.value = jour(r.date_fin); ["titre", "lieu", "participants", "invites", "conversions", "baptemes", "theme", "note"].forEach(k => { f[k].value = r[k] || ""; }); }
+  afficherPhotosGardees();
+  $(".err", f).textContent = "";
+  ouvrirModal("mRetraite");
+}
+function afficherPhotosGardees() {
+  const visibles = photosGardees.filter(photoSure);
+  $("#photosActuellesWrap").hidden = !visibles.length;
+  $("#photosActuelles").replaceChildren(...visibles.map(url => h("div", { class: "edit-photo" }, h("img", { src: url, alt: "", loading: "lazy" }),
+    h("button", { type: "button", "aria-label": "Retirer cette photo", title: "Retirer cette photo", onclick: () => { photosGardees = photosGardees.filter(x => x !== url); $("#retraiteForm").dataset.modifie = "1"; afficherPhotosGardees(); } }, ico("fermer")))));
+}
+
+/* Redessine la photo : 2 000 px au plus, et plus aucune métadonnée (date, GPS…). */
+async function preparerPhoto(fichier) {
+  let img;
+  try { img = await createImageBitmap(fichier, { imageOrientation: "from-image" }); }
+  catch (e) { throw new Error(`« ${fichier.name} » n'est pas une photo lisible. Utilisez JPEG, PNG ou WebP.`); }
+  const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  return new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error("Photo illisible.")), "image/jpeg", .85));
+}
+async function envoyerPhotos(fichiers, urls) {
+  for (const fichier of fichiers) {
+    const chemin = `${crypto.randomUUID()}.jpg`;
+    const { error } = await sb.storage.from("retraites").upload(chemin, await preparerPhoto(fichier), { contentType: "image/jpeg", cacheControl: "31536000" });
+    if (error) throw error;
+    urls.push(sb.storage.from("retraites").getPublicUrl(chemin).data.publicUrl);
+  }
+}
+/* Une photo retirée du site doit aussi disparaître du stockage. */
+async function effacerPhotos(urls) {
+  const base = CONFIG.url + "/storage/v1/object/public/retraites/", noms = urls.filter(u => typeof u === "string" && u.startsWith(base)).map(u => decodeURIComponent(u.slice(base.length)));
+  if (!noms.length) return;
+  const { error } = await sb.storage.from("retraites").remove(noms);
+  if (error) console.warn("Photos non effacées du stockage", error);
+}
+$("#retraiteForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), btn = e.submitter, r = retraiteEditee, nouvelles = [];
+  err.textContent = "";
+  if (g("fin") && g("fin") < g("debut")) { err.textContent = "La date de fin doit suivre la date de début."; return; }
+  const libelle = btn.textContent;
+  if (f.images.files.length) btn.textContent = "Envoi des photos…";
+  const ok = await ecrire(btn, async () => {
+    await envoyerPhotos([...f.images.files], nouvelles);
+    const ligne = { titre: g("titre"), lieu: g("lieu"), date_debut: g("debut"), date_fin: g("fin") || null, participants: entier(g("participants")), invites: entier(g("invites")),
+      conversions: entier(g("conversions")), baptemes: entier(g("baptemes")), theme: g("theme"), note: g("note"), images: [...photosGardees, ...nouvelles] };
+    return r ? sb.from("retraites").update(ligne).eq("id", r.id) : sb.from("retraites").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id });
+  }, ["retraites"], err);
+  btn.textContent = libelle;
+  if (!ok) { effacerPhotos(nouvelles); return; }
+  if (r) effacerPhotos((Array.isArray(r.images) ? r.images : []).filter(u => !photosGardees.includes(u)));
+  f.reset();
+  fermerTout();
+  toast(r ? "Retraite mise à jour." : "Retraite enregistrée.");
+});

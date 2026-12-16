@@ -1,0 +1,134 @@
+-- =====================================================================
+--  TEAMS MBOCK — tests des règles de sécurité
+--
+--  SQL Editor ▸ New query ▸ coller tout ce fichier ▸ « Run ».
+--  Vérifie, rôle par rôle, ce qui est permis et refusé. Tout est annulé à
+--  la fin (rollback) : aucune donnée n'est modifiée. À lancer de préférence
+--  sur le projet de recette, après chaque modification d'installation.sql.
+--
+--  Résultat attendu : « Tous les tests de sécurité sont passés. »
+--  En cas d'échec, la requête s'arrête sur « ÉCHEC : … ».
+-- =====================================================================
+begin;
+
+-- Exécute une commande en tant que ce compte, et vérifie l'issue.
+--   attendu = 'ok' (au moins une ligne touchée), 'rien' (aucune) ou 'refus' (erreur).
+create function pg_temp.essai(quoi text, qui uuid, commande text, attendu text) returns void language plpgsql as $$
+declare n integer; issue text;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(qui::text, ''), true);
+  perform set_config('request.jwt.claims', case when qui is null then '' else json_build_object('sub', qui, 'role', 'authenticated')::text end, true);
+  execute format('set local role %I', case when qui is null then 'anon' else 'authenticated' end);
+  begin
+    execute commande;
+    get diagnostics n = row_count;
+    issue := case when n > 0 then 'ok' else 'rien' end;
+  exception when others then issue := 'refus'; commande := commande || ' → ' || sqlerrm;
+  end;
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
+  if issue <> attendu then raise exception 'ÉCHEC : % (attendu : %, obtenu : %) %', quoi, attendu, issue, commande; end if;
+end;
+$$;
+
+do $$
+declare
+  sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
+  bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
+  fiche uuid; sortie uuid; com uuid; t text;
+begin
+  update public.profils set role = 'membre' where role <> 'membre';
+  delete from public.parametres where cle in ('validation_comptes', 'test');
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (sup, 'sup@test.invalid', '{"nom":"Super Test"}'), (adm, 'adm@test.invalid', '{"nom":"Admin Test"}'),
+    (ali, 'ali@test.invalid', '{"nom":"Alice Test"}'), (bob, 'bob@test.invalid', '{"nom":"Bob Test"}'),
+    (att, 'att@test.invalid', '{"nom":"En Attente"}');
+  if exists (select 1 from public.profils where id = att and valide) then raise exception 'ÉCHEC : un nouveau compte ne doit pas être validé d''office'; end if;
+  update public.profils set valide = true where id in (sup, adm, ali, bob);
+  update public.profils set role = 'super' where id = sup;
+  update public.profils set role = 'admin' where id = adm;
+
+  insert into public.membres (prenom, nom, ville, tel, ajoute_par, ajoute_par_id) values ('Paul', 'Ancien', 'Lyon', '0600', 'Alice Test', ali) returning id into fiche;
+  insert into public.sorties (ville, ajoute_par, ajoute_par_id) values ('Lyon', 'Alice Test', ali) returning id into sortie;
+  insert into public.commentaires (membre_id, texte, auteur, auteur_id) values (fiche, 'x', 'Alice Test', ali) returning id into com;
+  insert into public.prieres (texte, auteur, auteur_id) values ('x', 'Alice Test', ali);
+  insert into public.retraites (titre, ajoute_par, ajoute_par_id) values ('x', 'Alice Test', ali);
+  insert into public.objectifs (nom) values ('x');
+  insert into public.priere_heures (heures, auteur) values (1, 'x');
+  insert into public.parametres (cle, valeur) values ('test', 'x');
+
+  -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','parametres'] loop
+    perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
+    if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
+    perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
+  end loop;
+  perform pg_temp.essai('compte en attente voit les autres profils', att, format('select 1 from public.profils where id <> %L', att), 'rien');
+  perform pg_temp.essai('compte en attente voit le sien', att, 'select 1 from public.profils', 'ok');
+  perform pg_temp.essai('compte en attente écrit', att, 'insert into public.prieres (texte, auteur) values (''x'', ''x'')', 'refus');
+  perform pg_temp.essai('compte en attente se valide', att, 'update public.profils set valide = true', 'refus');
+  perform pg_temp.essai('compte en attente se valide par fonction', att, format('select public.definir_acces(%L, true)', att), 'refus');
+
+  -- Consentement.
+  perform pg_temp.essai('fiche sans accord avec téléphone', ali, 'insert into public.membres (prenom, nom, ville, tel, ajoute_par) values (''A'', '''', ''Lyon'', ''06'', ''x'')', 'refus');
+  perform pg_temp.essai('fiche sans accord, prénom et ville', ali, 'insert into public.membres (prenom, nom, ville, ajoute_par) values (''TestA'', '''', ''Lyon'', ''x'')', 'ok');
+  perform pg_temp.essai('fiche avec accord', ali, 'insert into public.membres (prenom, nom, ville, tel, consentement, ajoute_par) values (''TestB'', ''B'', ''Lyon'', ''06'', true, ''x'')', 'ok');
+  if not exists (select 1 from public.membres where prenom = 'TestB' and consentement_par = 'Alice Test' and consentement_le = current_date) then raise exception 'ÉCHEC : accord non daté ou non signé'; end if;
+  perform pg_temp.essai('retrait de l''accord', bob, 'update public.membres set consentement = false where prenom = ''TestB''', 'ok');
+  if exists (select 1 from public.membres where prenom = 'TestB' and (tel <> '' or nom <> '')) then raise exception 'ÉCHEC : coordonnées conservées après retrait de l''accord'; end if;
+  perform pg_temp.essai('ancienne fiche : changer le statut', bob, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'ok');
+
+  -- Auteur : impossible de signer pour un autre ou de s'approprier une saisie.
+  perform pg_temp.essai('commentaire', bob, format('insert into public.commentaires (membre_id, texte, auteur, auteur_id) values (%L, ''usurpation'', ''Alice Test'', %L)', fiche, ali), 'ok');
+  if exists (select 1 from public.commentaires where texte = 'usurpation' and (auteur <> 'Bob Test' or auteur_id <> bob)) then raise exception 'ÉCHEC : commentaire signé au nom d''un autre'; end if;
+  perform pg_temp.essai('s''approprier une fiche', bob, format('update public.membres set ajoute_par_id = %L, ajoute_par = ''Bob'' where id = %L', bob, fiche), 'ok');
+  if exists (select 1 from public.membres where id = fiche and ajoute_par_id <> ali) then raise exception 'ÉCHEC : fiche appropriée'; end if;
+  perform pg_temp.essai('modifier la sortie d''un autre', bob, format('update public.sorties set ajoute_par_id = %L where id = %L', bob, sortie), 'rien');
+  perform pg_temp.essai('supprimer la sortie d''un autre', bob, format('delete from public.sorties where id = %L', sortie), 'rien');
+  perform pg_temp.essai('supprimer le commentaire d''un autre', bob, format('delete from public.commentaires where id = %L', com), 'rien');
+  perform pg_temp.essai('membre supprime une fiche', ali, format('delete from public.membres where id = %L', fiche), 'rien');
+  perform pg_temp.essai('auteur modifie sa sortie', ali, format('update public.sorties set contacts = 3 where id = %L', sortie), 'ok');
+  perform pg_temp.essai('auteur supprime sa sortie', ali, format('delete from public.sorties where id = %L', sortie), 'ok');
+
+  -- Réservé aux administrateurs.
+  perform pg_temp.essai('membre ajoute des heures', ali, 'insert into public.priere_heures (heures, auteur) values (1, ''x'')', 'refus');
+  perform pg_temp.essai('membre crée un objectif', ali, 'insert into public.objectifs (nom) values (''x'')', 'refus');
+  perform pg_temp.essai('membre modifie un objectif', ali, 'update public.objectifs set cible = 1', 'rien');
+  perform pg_temp.essai('membre modifie un réglage', ali, 'update public.parametres set valeur = ''non''', 'rien');
+  perform pg_temp.essai('membre liste les e-mails des comptes', ali, 'select * from public.liste_comptes()', 'refus');
+  perform pg_temp.essai('membre restaure une sauvegarde', ali, 'select public.importer_sauvegarde(''{}'')', 'refus');
+  perform pg_temp.essai('membre change un mot de passe', ali, format('select public.admin_reinit_mdp(%L, ''Motdepasse123'')', bob), 'refus');
+  perform pg_temp.essai('membre ajoute une ville', ali, 'insert into public.villes (nom, pays) values (''Ville Test'', ''Belgique'')', 'ok');
+  perform pg_temp.essai('membre modifie une ville', ali, 'update public.villes set effectif = 99', 'rien');
+  perform pg_temp.essai('admin ajoute des heures', adm, 'insert into public.priere_heures (heures, auteur) values (4, ''x'')', 'ok');
+  perform pg_temp.essai('admin supprime une fiche', adm, 'delete from public.membres where prenom = ''TestA''', 'ok');
+
+  -- Rôles.
+  perform pg_temp.essai('membre se nomme admin', ali, format('update public.profils set role = ''admin'' where id = %L', ali), 'rien');
+  perform pg_temp.essai('admin nomme un admin', adm, format('update public.profils set role = ''admin'' where id = %L', ali), 'rien');
+  perform pg_temp.essai('admin change le mot de passe du principal', adm, format('select public.admin_reinit_mdp(%L, ''Motdepasse123'')', sup), 'refus');
+  perform pg_temp.essai('mot de passe trop court', adm, format('select public.admin_reinit_mdp(%L, ''Court123'')', ali), 'refus');
+  perform pg_temp.essai('admin change le mot de passe d''un membre', adm, format('select public.admin_reinit_mdp(%L, ''Motdepasse123'')', ali), 'ok');
+  perform pg_temp.essai('principal crée un second principal', sup, format('update public.profils set role = ''super'' where id = %L', ali), 'refus');
+  perform pg_temp.essai('3e administrateur', sup, format('update public.profils set role = ''admin'' where id = %L', ali), 'ok');
+  perform pg_temp.essai('4e administrateur', sup, format('update public.profils set role = ''admin'' where id = %L', bob), 'ok');
+  perform pg_temp.essai('admin valide un compte', adm, format('select public.definir_acces(%L, true)', att), 'ok');
+  perform pg_temp.essai('5e administrateur', sup, format('update public.profils set role = ''admin'' where id = %L', att), 'refus');
+  perform pg_temp.essai('admin supprime un compte actif', adm, format('select public.supprimer_compte(%L)', att), 'refus');
+  perform pg_temp.essai('retirer un administrateur', sup, format('update public.profils set role = ''membre'' where id = %L', ali), 'ok');
+
+  -- Suppression d'un compte : ses saisies restent, signées de son nom.
+  perform pg_temp.essai('principal supprime un compte', sup, format('select public.supprimer_compte(%L)', ali), 'ok');
+  if not exists (select 1 from public.membres where id = fiche and ajoute_par = 'Alice Test' and ajoute_par_id is null) then raise exception 'ÉCHEC : fiche perdue avec son auteur'; end if;
+
+  -- Sauvegarde : restaure en gardant les auteurs d'origine.
+  perform pg_temp.essai('admin restaure', adm, format('select public.importer_sauvegarde(%L)',
+    jsonb_build_object('membres', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'prenom', 'Restaurée',
+      'nom', 'Fiche', 'ville', 'Lyon', 'ajoute_par', 'Ancien Auteur', 'ajoute_par_id', gen_random_uuid())))), 'ok');
+  if not exists (select 1 from public.membres where prenom = 'Restaurée' and ajoute_par = 'Ancien Auteur') then raise exception 'ÉCHEC : sauvegarde non restaurée'; end if;
+end;
+$$;
+
+rollback;
+select 'Tous les tests de sécurité sont passés.' as resultat;

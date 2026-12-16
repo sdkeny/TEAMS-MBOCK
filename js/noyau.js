@@ -1,0 +1,407 @@
+"use strict";
+/* =======================================================================
+   TEAMS MBOCK — noyau : outils, données, fenêtres, navigation
+
+   Les données vivent dans Supabase (Postgres). Chaque navigateur ouvert
+   reçoit les changements des autres en temps réel, sans rafraîchir.
+   Les droits sont contrôlés par la base (supabase/installation.sql) ;
+   ce que le site masque n'est qu'une question de confort.
+
+   Ordre de chargement : noyau.js, pages.js, compte.js.
+   ======================================================================= */
+
+const CONFIG = {
+  superAdmin: "l'administrateur principal",
+  maxAdmins: 4,
+  responsable: "", contactDonnees: "", photos: [],
+  ...(window.MBOCK_CONFIG || {}),    // url, key… : voir config.js
+  delai: 15,                          // secondes avant d'abandonner une requête
+  sessionMax: 30,                     // jours avant de redemander le mot de passe
+  conservation: 24                    // mois sans activité avant de signaler une fiche
+};
+const VERSION_BASE = 2;               // doit correspondre à version_base() dans installation.sql
+
+const STATUTS = [
+  { nom: "Membre",         couleur: "var(--st-membre)" },
+  { nom: "En intégration", couleur: "var(--st-integration)" },
+  { nom: "Nouveau",        couleur: "var(--st-nouveau)" },
+  { nom: "À relancer",     couleur: "var(--st-relancer)" }
+];
+const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", evangelisation: "Évangélisation", retraites: "Retraites" };
+const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs"];
+const cleDe = table => table === "villes" ? "nom" : "id";
+
+/* ======================= Outils ======================= */
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+/* Construit un élément : h("div", { class: "x", onclick: f }, "texte", enfant…).
+   Les textes sont toujours insérés comme du texte, jamais comme du HTML. */
+function h(tag, attrs, ...enfants) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const e of enfants.flat(2)) if (e != null && e !== false) n.append(e.nodeType ? e : String(e));
+  return n;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs, texte) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (texte != null) n.textContent = texte;
+  return n;
+}
+function ico(nom) {
+  const n = s("svg", { class: "ico", "aria-hidden": "true" });
+  n.append(s("use", { href: "#i-" + nom }));
+  return n;
+}
+const bouton = (texte, classe, action, attrs) => h("button", { class: "btn " + (classe || ""), type: "button", onclick: action, ...attrs }, texte);
+
+const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\s-]+/g, " ").trim();
+const pluriel = (n, mot, motPl = mot + "s") => `${nombre(n)} ${n > 1 ? motPl : mot}`;
+const nombre = n => Number(n || 0).toLocaleString("fr-FR");
+const jour = v => (v || "").slice(0, 10);
+const isoJour = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const aujourdhui = () => isoJour(new Date());
+const moisCourant = () => aujourdhui().slice(0, 7);
+/* Une date seule reste ce jour-là ; un instant est converti à l'heure locale. */
+const dateObj = iso => { if (!iso) return null; const d = new Date(iso.length > 10 ? iso : iso + "T00:00:00"); return isNaN(d) ? null : d; };
+const fmtDate = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "—"; };
+const fmtCourt = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—"; };
+const fmtHeure = iso => dateObj(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
+const fmtH = n => (Math.round(n * 100) / 100).toLocaleString("fr-FR");
+const somme = (liste, cle) => liste.reduce((t, x) => t + (Number(x[cle]) || 0), 0);
+const entier = v => Math.max(0, parseInt(v, 10) || 0);
+const recent = cle => (a, b) => (b[cle] || "").localeCompare(a[cle] || "");
+const alpha = (a, b) => a.localeCompare(b, "fr");
+
+const nomComplet = m => `${m.prenom} ${m.nom}`.trim();
+const initiales = nom => (nom || "?").split(/\s+/).filter(Boolean).map(x => x[0]).slice(0, 2).join("").toUpperCase() || "?";
+const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[2]).couleur;
+
+/* Créneau de prière : durée réelle, même après minuit ou un changement d'heure. */
+function creneau(date, debut, fin) {
+  const d = new Date(`${date}T${debut}`), f = new Date(`${date}T${fin}`);
+  if (isNaN(d) || isNaN(f) || debut === fin) return null;
+  const minuit = f <= d;
+  if (minuit) f.setDate(f.getDate() + 1);
+  return { debut: d, fin: f, minuit, heures: (f - d) / 3600000 };
+}
+
+const reglesMdp = p => ({ len: p.length >= 10, mix: /[a-zA-ZÀ-ÿ]/.test(p) && /[0-9]/.test(p) });
+const erreurMdp = p => { const r = reglesMdp(p); return !r.len ? "Le mot de passe doit faire au moins 10 caractères." : !r.mix ? "Mélangez lettres et chiffres." : ""; };
+
+/* Seules les photos de notre espace de stockage (ou du dossier images/) sont
+   affichées : une adresse « javascript: » glissée dans la base est ignorée. */
+const photoSure = url => typeof url === "string" && (url.startsWith(CONFIG.url + "/storage/v1/object/public/") || /^images\/[\w./-]+$/.test(url));
+
+function avecDelai(promesse, quoi) {
+  let t;
+  return Promise.race([promesse, new Promise((_, non) => {
+    t = setTimeout(() => non(new Error(`${quoi} : pas de réponse après ${CONFIG.delai} secondes.`)), CONFIG.delai * 1000);
+  })]).finally(() => clearTimeout(t));
+}
+
+/* Traduit les messages d'erreur courants de Supabase. */
+function traduire(erreur) {
+  const msg = typeof erreur === "string" ? erreur : `${erreur?.message || ""} ${erreur?.code || ""}`.trim();
+  const regles = [
+    [/rate limit/i, "Trop d'e-mails envoyés récemment par le site. Réessayez dans une heure."],
+    [/error sending/i, `L'e-mail n'a pas pu être envoyé. Demandez à ${CONFIG.superAdmin} un nouveau mot de passe : c'est possible depuis le site, sans e-mail.`],
+    [/invalid login credentials/i, "E-mail ou mot de passe incorrect."],
+    [/email not confirmed/i, "Votre e-mail n'est pas encore confirmé. Ouvrez le message reçu à l'inscription."],
+    [/already registered/i, "Un compte existe déjà avec cet e-mail. Connectez-vous, ou utilisez « Mot de passe oublié »."],
+    [/different from the old/i, "Choisissez un mot de passe différent de l'ancien."],
+    [/weak|pwned|password should/i, "Ce mot de passe est trop simple ou trop connu. Choisissez-en un autre."],
+    [/for security purposes.*seconds/i, "Trop de demandes rapprochées. Patientez une minute avant de réessayer."],
+    [/invalid.*email|email.*invalid/i, "Cette adresse e-mail n'est pas valable."],
+    [/signups? not allowed|signup.*disabled/i, "Les inscriptions sont fermées. Contactez un administrateur."],
+    [/reauthentication|session.*(missing|not found)|jwt expired|refresh token/i, "Votre session a expiré. Reconnectez-vous."],
+    [/row-level security|permission denied|42501/i, "Votre compte n'a pas le droit de faire cette action."],
+    [/failed to fetch|networkerror|load failed/i, "Pas de connexion Internet. Vérifiez votre réseau puis réessayez."],
+    [/mime type|invalid_mime/i, "Format de photo non accepté : utilisez JPEG, PNG ou WebP."],
+    [/exceeded the maximum/i, "Photo trop lourde : 5 Mo au plus."],
+    [/does not exist|schema cache|PGRST20[245]|bucket not found/i, `La base n'est pas à jour. ${CONFIG.superAdmin} doit relancer le script installation.sql dans Supabase.`]
+  ];
+  return (regles.find(([re]) => re.test(msg)) || [0, (typeof erreur === "string" ? erreur : erreur?.message) || "Erreur inconnue."])[1];
+}
+
+/* ======================= État ======================= */
+const ETAT = Object.fromEntries(TABLES.map(t => [t, []]));
+let sb = null;
+let moi = null;                 // { id, nom, role, valide, email }
+let vue = "accueil";
+let ficheOuverte = null;        // id de la personne affichée dans le tiroir
+let enLigne = [];
+let liaison = "wait";
+let baseAJour = true;
+let comptes = [];               // liste_comptes(), administrateurs seulement
+const filtres = { q: "", pays: "", ville: "", statut: "" };
+
+const suisAdmin = () => !!moi && (moi.role === "admin" || moi.role === "super");
+const suisSuper = () => !!moi && moi.role === "super";
+const peutCorriger = idAuteur => suisAdmin() || (!!moi && idAuteur === moi.id);
+
+const prieresDe = id => ETAT.prieres.filter(p => p.membre_id === id);
+const commentairesDe = id => ETAT.commentaires.filter(c => c.membre_id === id);
+const membre = id => ETAT.membres.find(m => m.id === id) || null;
+const paysDe = ville => ETAT.villes.find(v => v.nom === ville)?.pays || "France";
+
+function compter(liste, cle) {
+  const o = new Map();
+  liste.forEach(x => { const k = typeof cle === "function" ? cle(x) : x[cle]; o.set(k, (o.get(k) || 0) + 1); });
+  return o;
+}
+
+/* Villes de référence + villes apparues dans les fiches, triées par effectif. */
+function villes() {
+  const nb = compter(ETAT.membres, "ville"), connues = new Set(ETAT.villes.map(v => v.nom));
+  return [...ETAT.villes, ...[...nb.keys()].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
+    .map(v => ({ ...v, pays: v.pays || "France", fiches: nb.get(v.nom) || 0 }))
+    .sort((a, b) => b.fiches - a.fiches || (b.effectif || 0) - (a.effectif || 0) || alpha(a.nom, b.nom));
+}
+
+/* ======================= Données ======================= */
+/* Supabase renvoie 1 000 lignes au plus par requête : on lit page par page. */
+async function charger(table) {
+  const PAGE = 1000, lignes = [];
+  for (let debut = 0; ; debut += PAGE) {
+    const r = await avecDelai(sb.from(table).select("*").order(cleDe(table)).range(debut, debut + PAGE - 1), "Chargement des données");
+    if (r.error) throw r.error;
+    lignes.push(...r.data);
+    if (r.data.length < PAGE) break;
+  }
+  ETAT[table] = lignes;
+}
+async function chargerTout() {
+  await Promise.all([...TABLES.map(charger), chargerComptes()]);
+  majMoi();
+}
+async function chargerComptes() {
+  if (!suisAdmin()) { comptes = []; return; }
+  const { data, error } = await sb.rpc("liste_comptes");
+  if (!error) comptes = data || [];
+}
+function majMoi() {
+  const p = moi && ETAT.profils.find(x => x.id === moi.id);
+  if (p) Object.assign(moi, { nom: p.nom, role: p.role, valide: p.valide !== false });
+}
+/* Recharge des tables après une action, sans attendre le temps réel. */
+async function rafraichir(...tables) {
+  await Promise.all(tables.map(t => charger(t).catch(e => console.warn(t, e))));
+  majMoi();
+  toutAfficher();
+}
+
+/* Exécute une écriture : désactive le bouton, affiche l'erreur, recharge. */
+async function ecrire(btn, action, tables = [], zoneErreur = null) {
+  if (btn) btn.disabled = true;
+  if (zoneErreur) zoneErreur.textContent = "";
+  let res;
+  try { res = await action(); } catch (e) { res = { error: e }; }
+  if (btn) btn.disabled = false;
+  if (res?.error) {
+    const m = traduire(res.error);
+    if (zoneErreur) zoneErreur.textContent = m; else informer("Action impossible", m);
+    return null;
+  }
+  if (tables.length) await rafraichir(...tables);
+  return res || {};
+}
+
+/* ======================= Infobulle & notifications ======================= */
+const tip = $("#tip");
+function montrerTip(evt, titre, lignes) {
+  tip.replaceChildren(h("div", { class: "tt" }, titre), ...lignes.map(([k, v]) => h("div", { class: "tl" }, h("span", null, k), h("b", null, v))));
+  tip.classList.add("show");
+  bougerTip(evt);
+}
+function bougerTip(evt) {
+  const r = tip.getBoundingClientRect(), pad = 14;
+  let x = evt.clientX + pad, y = evt.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = evt.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = evt.clientY - r.height - pad;
+  tip.style.left = Math.max(8, x) + "px";
+  tip.style.top = Math.max(8, y) + "px";
+}
+const cacherTip = () => tip.classList.remove("show");
+function avecTip(noeud, titre, lignes) {
+  noeud.addEventListener("mouseenter", e => montrerTip(e, titre, lignes));
+  noeud.addEventListener("mousemove", bougerTip);
+  noeud.addEventListener("mouseleave", cacherTip);
+  return noeud;
+}
+function toast(...contenu) {
+  const t = h("div", { class: "toast" }, contenu);
+  $("#toasts").append(t);
+  setTimeout(() => t.remove(), 6000);
+}
+
+/* ======================= Fenêtres ======================= */
+const FOND = ["#top", "#app", "#bandeau", "#lock"];
+let retourFocus = null;
+const couche = () => $$(".modal").filter(m => !m.hidden).pop() || ($("#drawer").classList.contains("show") ? $("#drawer") : null);
+
+function majFond() {
+  const ouverte = couche(), question = !$("#mQuestion").hidden;
+  $("#scrim").hidden = !ouverte;
+  $("#scrim").classList.toggle("haut", question);
+  FOND.forEach(x => { $(x).inert = !!ouverte; });
+  $("#drawer").inert = ouverte !== $("#drawer");
+  $$(".modal").forEach(m => { m.inert = question && m.id !== "mQuestion"; });
+}
+function memoriserFocus() { if (!couche()) retourFocus = document.activeElement; }
+function ouvrirModal(id, focus) {
+  memoriserFocus();
+  fermerTiroir();
+  $$(".modal").forEach(m => { m.hidden = m.id !== id; });
+  majFond();
+  $("#" + id).scrollTop = 0;
+  $(focus || "input:not([type=hidden]):not([hidden]), select, button", $("#" + id))?.focus();
+}
+function fermerTiroir() {
+  $("#drawer").classList.remove("show");
+  ficheOuverte = null;
+}
+function fermerTout() {
+  if (!$("#mQuestion").hidden) repondre(null);
+  $$(".modal").forEach(m => { m.hidden = true; });
+  fermerTiroir();
+  majFond();
+  if (retourFocus?.isConnected) retourFocus.focus({ preventScroll: true });
+  retourFocus = null;
+}
+/* Une fermeture par mégarde (Échap, clic à côté) ne doit pas perdre une saisie. */
+async function fermerSiPossible() {
+  if (!$("#mQuestion").hidden) return repondre(null);
+  const f = $$(".modal form").find(x => !x.closest(".modal").hidden);
+  if (f?.dataset.modifie && !await confirmer("Abandonner la saisie ?", "Ce que vous avez écrit dans ce formulaire sera perdu.", "Abandonner")) return;
+  fermerTout();
+}
+$$(".modal form").forEach(f => {
+  f.addEventListener("input", () => { f.dataset.modifie = "1"; });
+  f.addEventListener("reset", () => { delete f.dataset.modifie; });
+});
+document.addEventListener("click", e => { if (e.target.closest("[data-close]")) fermerTout(); });
+$("#scrim").addEventListener("click", fermerSiPossible);
+document.addEventListener("keydown", e => {
+  const c = couche();
+  if (!c) return;
+  if (e.key === "Escape") { e.preventDefault(); fermerSiPossible(); }
+  if (e.key === "Tab") {           // le focus reste dans la fenêtre ouverte
+    const f = $$("a[href], button, input, select, textarea", c).filter(x => !x.disabled && x.offsetParent);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  }
+});
+
+/* Question au milieu de l'écran. Renvoie true / la valeur saisie, ou null. */
+let reponse = null, avantQuestion = null;
+function demander({ titre, texte = "", oui = "Confirmer", danger = false, champ = null, info = false, controle = null }) {
+  if (reponse) repondre(null);
+  avantQuestion = document.activeElement;
+  $("#qTitre").textContent = titre;
+  $("#qTexte").textContent = texte;
+  $("#qErr").textContent = "";
+  $("#qChamp").hidden = !champ;
+  if (champ) { $("#qLabel").textContent = champ.label; $("#qValeur").value = champ.valeur || ""; $("#qValeur").type = champ.type || "text"; }
+  $("#qNon").hidden = info;
+  $("#qOui").textContent = oui;
+  $("#qOui").className = "btn " + (danger ? "rouge" : "primary");
+  $("#qOui").onclick = () => {
+    const v = champ ? $("#qValeur").value.trim() : true, pb = controle?.(v);
+    if (pb) { $("#qErr").textContent = pb; return; }
+    repondre(v);
+  };
+  if (!couche()) retourFocus = avantQuestion;
+  $("#mQuestion").hidden = false;
+  majFond();
+  (champ ? $("#qValeur") : danger ? $("#qNon") : $("#qOui")).focus();
+  return new Promise(ok => { reponse = ok; });
+}
+function repondre(v) {
+  const ok = reponse;
+  reponse = null;
+  $("#mQuestion").hidden = true;
+  $("#qValeur").value = "";
+  majFond();
+  if (avantQuestion?.isConnected) avantQuestion.focus({ preventScroll: true });
+  ok?.(v);
+}
+$("#qNon").addEventListener("click", () => repondre(null));
+$("#qValeur").addEventListener("keydown", e => { if (e.key === "Enter") $("#qOui").click(); });
+const confirmer = (titre, texte, oui = "Supprimer") => demander({ titre, texte, oui, danger: true });
+const informer = (titre, texte) => demander({ titre, texte, oui: "Fermer", info: true });
+
+/* Remplit une liste déroulante, sans la toucher si rien n'a changé. */
+function options(sel, liste, valeur) {
+  const sig = JSON.stringify(liste);
+  if (sel._sig !== sig) { sel._sig = sig; sel.replaceChildren(...liste.map(([t, v]) => new Option(t, v))); }
+  if (valeur !== undefined && sel.value !== valeur) sel.value = valeur;
+}
+
+/* ---------- Choix d'une ville, avec « nouvelle ville » ---------- */
+function remplirVilles(form, valeur) {
+  const sel = $(".ville-choice", form), vs = villes().sort((a, b) => alpha(a.nom, b.nom));
+  options(sel, [["Choisir une ville", ""], ...vs.map(v => [v.pays === "France" ? v.nom : `${v.nom} (${v.pays})`, v.nom]), ["Autre ville…", "__new"]], valeur || "");
+  const maj = () => {
+    const neuf = sel.value === "__new";
+    $$(".nouvelle-ville", form).forEach(n => { n.hidden = !neuf; $("input", n).required = neuf; });
+    if (neuf && !form.nouveauPays.value) form.nouveauPays.value = "France";
+  };
+  sel.onchange = maj;
+  maj();
+}
+/* Le pays se remplit seul quand la ville proposée est connue. */
+$$("[name=nouvelleVille]").forEach(inp => inp.addEventListener("change", () => {
+  const v = MONDE.villes.find(x => norm(x[0]) === norm(inp.value));
+  if (v) { inp.value = v[0]; inp.form.nouveauPays.value = v[1]; }
+}));
+/* Renvoie { ville } ou { erreur } ; crée la ville si elle n'existe pas encore. */
+async function villeChoisie(form) {
+  if (form.ville.value !== "__new") return form.ville.value ? { ville: form.ville.value } : { erreur: "Choisissez une ville." };
+  let nom = form.nouvelleVille.value.trim();
+  const pays = form.nouveauPays.value.trim();
+  if (!nom) return { erreur: "Indiquez le nom de la ville." };
+  const p = MONDE.pays.find(x => norm(x[0]) === norm(pays));
+  if (!p) return { erreur: "Choisissez le pays dans la liste proposée." };
+  const deja = ETAT.villes.find(v => norm(v.nom) === norm(nom) && (v.pays || "France") === p[0]);
+  if (deja) return { ville: deja.nom };
+  if (ETAT.villes.some(v => norm(v.nom) === norm(nom))) nom = `${nom} (${p[0]})`;   // homonyme dans un autre pays
+  const geo = MONDE.villes.find(x => x[1] === p[0] && norm(x[0]) === norm(form.nouvelleVille.value));
+  const { error } = await sb.from("villes").insert({ nom, pays: p[0], lat: geo ? geo[2] : null, lon: geo ? geo[3] : null, effectif: 0 });
+  if (error && error.code !== "23505") return { erreur: traduire(error) };
+  return { ville: nom };
+}
+
+/* ======================= Navigation ======================= */
+function allerVers(v, { historique = true } = {}) {
+  vue = VUES[v] ? v : "accueil";
+  $$(".view").forEach(n => { n.hidden = n.dataset.page !== vue; });
+  $$("#mainnav .navlink").forEach(b => { if (b.dataset.view === vue) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  document.title = `${VUES[vue]} — TEAMS MBOCK`;
+  if (historique && location.hash !== "#" + vue) history.pushState(null, "", "#" + vue);
+  scrollTo(0, 0);
+}
+addEventListener("popstate", () => { if (moi?.valide) { if (couche()) fermerTout(); allerVers(location.hash.slice(1), { historique: false }); } });
+$("#mainnav").addEventListener("click", e => { const b = e.target.closest(".navlink"); if (b) allerVers(b.dataset.view); });
+$(".evitement").addEventListener("click", e => { e.preventDefault(); $("#contenu").focus(); });
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-goto]"); if (g) allerVers(g.dataset.goto);
+  const a = e.target.closest("[data-action]"); if (!a) return;
+  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null),
+     "data": ouvrirDonnees, "rgpd": () => ouvrirModal("mRgpd") })[a.dataset.action]?.();
+});
+$("#btnTheme").addEventListener("click", () => {
+  const actuel = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const suivant = actuel === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = suivant;
+  try { localStorage.setItem("teams-mbock-theme", suivant); } catch (e) {}
+});
