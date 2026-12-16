@@ -83,6 +83,7 @@ function afficherComptes() {
   const limite = Date.now() - 365 * 864e5;
 
   $("#comptesListe").replaceChildren(...liste.sort((a, b) => rang(a) - rang(b) || alpha(a.nom, b.nom)).map(p => {
+    const fiche = ETAT.membres.find(m => m.compte_id === p.id);
     const inactif = p.vu_le && new Date(p.vu_le) < limite, moiMeme = p.id === moi.id, agir = !moiMeme && p.role !== "super" && (p.role === "membre" || suisSuper());
     const etat = enAttente(p) ? "En attente" : p.valide === false ? "Accès fermé" : { super: "Principal", admin: "Admin" }[p.role];
     const rpc = (texte, classe, question, fn, args, fait) => {
@@ -92,13 +93,13 @@ function afficherComptes() {
         if (fn === "supprimer_compte") effacerPhotoProfil(p.photo);
         toast(fait);
         await chargerComptes();
-        rafraichir("profils");
+        rafraichir("profils", "membres");
       });
       return b;
     };
     const actions = !agir ? [] : p.valide === false ? [
       rpc("Ouvrir l'accès", "primary", null, "definir_acces", { cible: p.id, ouvert: true }, `${p.nom} peut maintenant se connecter.`),
-      rpc("Supprimer", "danger", [`Supprimer le compte de ${p.nom} ?`, "Ses saisies éventuelles restent, signées de son nom."], "supprimer_compte", { cible: p.id }, "Compte supprimé.")
+      rpc("Supprimer", "danger", [`Supprimer le compte de ${p.nom} ?`, enAttente(p) ? "Sa demande et la fiche créée à l'inscription seront effacées." : "Ses saisies éventuelles restent, signées de son nom."], "supprimer_compte", { cible: p.id }, "Compte supprimé.")
     ] : [
       suisSuper() ? boutonRole(p, admins) : null,
       bouton("Mot de passe", "sm", () => reinitMdp(p)),
@@ -107,7 +108,7 @@ function afficherComptes() {
     ];
     return h("div", { class: "adm-row" }, avatar(p.nom, p.id, "lg"),
       h("div", { class: "grow" }, h("b", null, p.nom), etat ? h("span", { class: "pill" + (p.valide === false ? " alerte" : "") }, etat) : null, moiMeme ? h("small", null, " vous") : null,
-        h("div", { class: "adm-sous" }, [p.email, inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "adm-sous" }, [p.email, fiche ? `${fiche.ville}, ${paysDe(fiche.ville)}` : "", fiche?.statut, inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
       h("div", { class: "act" }, actions));
   }));
 }
@@ -305,7 +306,7 @@ function annoncer(table, n) {
   if (n.ajoute_par_id === moi.id || n.auteur_id === moi.id) return;
   const b = t => h("b", null, t), m = membre(n.membre_id);
   ({
-    membres: () => toast(b(n.ajoute_par), " a ajouté ", b(nomComplet(n)), `, ${n.ville}.`),
+    membres: () => n.compte_id ? (suisAdmin() && enAttente(ETAT.profils.find(p => p.id === n.compte_id) || {}) ? null : toast(b(nomComplet(n)), ` vient de s'inscrire, ${n.ville}.`)) : toast(b(n.ajoute_par), " a ajouté ", b(nomComplet(n)), `, ${n.ville}.`),
     prieres: () => toast("Nouveau sujet de prière", m ? [" pour ", b(nomComplet(m))] : "", "."),
     commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
     sorties: () => toast(b(n.ajoute_par), " a enregistré une sortie, ", b(n.ville), "."),
@@ -395,10 +396,14 @@ form("login").addEventListener("submit", e => occupe(e, "Vérification…", asyn
 form("signup").addEventListener("submit", e => occupe(e, "Création…", async f => {
   const nom = f.nom.value.trim().replace(/\s+/g, " "), mail = f.mail.value.trim();
   if (nom.split(" ").length < 2) return "Indiquez votre prénom et votre nom.";
+  await chargerVilles();
+  const pays = f.pays.value, saisie = f.ville.value.trim(), lieu = villeConnue(saisie, pays);
+  if (!lieu && MONDE.villes.some(v => v[1] === pays)) return `« ${saisie} » n'est pas dans la liste pour ce pays. Choisissez une ville proposée, ou la plus proche de chez vous.`;
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
-  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom }, emailRedirectTo: location.origin + location.pathname } });
+  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, pays, ville: lieu ? lieu[0] : saisie, lat: lieu?.[2], lon: lieu?.[3], statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
   f.reset();
+  suggererVilles($("#dlVillesInscription"), f.pays.value);
   if (!data.session) {
     ongletAuth("login");
     form("login").mail.value = mail;
@@ -525,8 +530,13 @@ async function ouvrirSession(session) {
 }
 
 async function demarrer() {
+  const insc = form("signup");
+  options(insc.pays, MONDE.pays.map(p => [p[0], p[0]]));
+  $$("option", insc.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
+  insc.pays.value = "France";
+  insc.pays.addEventListener("change", () => { insc.ville.value = ""; suggererVilles($("#dlVillesInscription"), insc.pays.value); });
+  insc.ville.addEventListener("focus", () => suggererVilles($("#dlVillesInscription"), insc.pays.value));
   options($("#dlPays"), MONDE.pays.map(p => [p[0], p[0]]));
-  options($("#dlVilles"), [...new Set(MONDE.villes.map(v => v[0]))].sort(alpha).map(v => [v, v]));
   $$(".super-name").forEach(n => { n.textContent = CONFIG.superAdmin; });
   $(".rgpd-responsable").textContent = CONFIG.responsable || `L'association porteuse de l'équipe Mbock, représentée sur ce site par ${CONFIG.superAdmin}.`;
   $(".rgpd-contact").textContent = CONFIG.contactDonnees ? `Écrivez à ${CONFIG.contactDonnees}.` : `Adressez-vous à ${CONFIG.superAdmin} ou à un administrateur.`;

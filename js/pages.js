@@ -45,7 +45,7 @@ function afficherAccueil() {
 
   /* Les plus anciennes rencontres d'abord : ce sont elles qu'on risque d'oublier. */
   const ligne = m => h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
-    h("span", { class: "av lg", "aria-hidden": "true" }, initiales(nomComplet(m))),
+    avatar(nomComplet(m), m.compte_id, "lg"),
     h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, m.ville)),
     h("span", { class: "quand" }, m.date_rencontre ? fmtCourt(m.date_rencontre) : ""));
   const remplir = (id, lignes, texte) => $(id).replaceChildren(...(lignes.length ? lignes : [h("p", { class: "muted-line" }, texte)]));
@@ -387,10 +387,11 @@ function afficherListe(vs) {
   const listees = vs.filter(v => parVille.has(v.nom)), groupes = [...new Set(listees.map(v => v.pays))];
   hote.replaceChildren(...groupes.flatMap(p => [groupes.length > 1 ? h("h3", { class: "titre-pays" }, p) : null, ...listees.filter(v => v.pays === p).map(bloc)]).filter(Boolean));
 }
+const inscrit = m => !!m.compte_id && m.compte_id === m.ajoute_par_id;      // fiche créée par la personne elle-même
 function ligneMembre(m, nPri, nCom) {
   return h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
-    h("span", { class: "av lg", "aria-hidden": "true" }, initiales(nomComplet(m))),
-    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, `${fmtCourt(m.date_rencontre)} · ajouté par ${m.ajoute_par}`)),
+    avatar(nomComplet(m), m.compte_id, "lg"),
+    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, `${fmtCourt(m.date_rencontre)} · ${inscrit(m) ? "inscription sur le site" : `ajouté par ${m.ajoute_par}`}`)),
     h("span", { class: "right" },
       nPri ? h("span", { class: "count-ico", title: `${pluriel(nPri, "sujet")} de prière en cours` }, ico("prier"), nPri) : null,
       nCom ? h("span", { class: "count-ico", title: pluriel(nCom, "commentaire") }, ico("bulle"), nCom) : null,
@@ -449,7 +450,7 @@ function ouvrirFiche(id) {
       ligne("Téléphone", coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne("E-mail", coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
       ligne("Rencontre", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
       ligne("Accord", m.consentement ? `Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? ` par ${m.consentement_par}` : ""}` : "Non recueilli"),
-      ligne("Ajouté par", m.ajoute_par)),
+      inscrit(m) ? ligne("Origine", "Inscription sur le site") : ligne("Ajouté par", m.ajoute_par)),
     incomplet ? h("p", { class: "avis" }, "Cette fiche contient des coordonnées sans accord enregistré. Demandez l'accord de la personne, puis cochez la case dans « Modifier ».") : "",
     h("div", { class: "btn-ligne" }, h("button", { class: "btn sm", type: "button", onclick: () => ouvrirMembre(m) }, ico("modifier"), "Modifier"),
       suisAdmin() ? h("button", { class: "btn sm", type: "button", onclick: () => exporterFiche(m) }, ico("telecharger"), "Exporter") : null,

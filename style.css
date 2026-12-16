@@ -154,6 +154,8 @@ a { color: var(--brand); text-underline-offset: 2px; }
 .tab { flex: 1; border: 0; background: none; padding: 10px 6px; font-size: 14px; font-weight: 550; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab.on { color: var(--ink); border-bottom-color: var(--brand); }
 .lock-form { display: grid; gap: 14px; }
+.lock-form .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lock-form .duo > * { min-width: 0; }
 .lock-form h2 { font-size: 18px; }
 .lock-form .err:not(:empty) { margin: 0; }
 .lock-go { width: 100%; min-height: 44px; }

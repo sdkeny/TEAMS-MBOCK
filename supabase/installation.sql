@@ -62,6 +62,8 @@ alter table public.membres add column if not exists consentement     boolean not
 alter table public.membres add column if not exists consentement_le  date;
 alter table public.membres add column if not exists consentement_par text;
 alter table public.membres add column if not exists maj_le           timestamptz;
+-- Compte de la personne, si elle s'est inscrite elle-même sur le site.
+alter table public.membres add column if not exists compte_id        uuid references auth.users on delete set null;
 
 -- Fil de suivi d'une personne.
 create table if not exists public.commentaires (
@@ -170,7 +172,49 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 3 $$;
+returns integer language sql stable set search_path = '' as $$ select 4 $$;
+
+-- Crée la fiche de la personne qui s'inscrit : pays, ville, statut. Elle apparaît
+-- aussitôt sur la carte. Ces informations viennent d'un visiteur : tout est borné.
+create or replace function public.creer_fiche_inscription(compte uuid, courriel text, infos jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  complet text := left(regexp_replace(trim(coalesce(infos->>'nom', '')), '\s+', ' ', 'g'), 80);
+  v_pays  text := left(trim(coalesce(infos->>'pays', '')), 60);
+  v_ville text := left(trim(coalesce(infos->>'ville', '')), 60);
+  v_statut text := infos->>'statut';
+  accord  boolean := coalesce(infos->>'accord', '') = 'true';
+  la double precision; lo double precision; trouvee text; fiche uuid;
+begin
+  if complet = '' or v_pays = '' or v_ville = '' then return; end if;      -- inscription sans ces informations
+  if v_statut is null or v_statut not in ('Nouveau', 'En intégration', 'Membre') then v_statut := 'Nouveau'; end if;
+
+  select nom into trouvee from public.villes where lower(nom) = lower(v_ville) and pays = v_pays;
+  if trouvee is null then
+    if exists (select 1 from public.villes where lower(nom) = lower(v_ville)) then v_ville := v_ville || ' (' || v_pays || ')'; end if;   -- homonyme
+    if jsonb_typeof(infos->'lat') = 'number' and jsonb_typeof(infos->'lon') = 'number' then
+      la := (infos->>'lat')::double precision;  lo := (infos->>'lon')::double precision;
+      if abs(la) > 90 or abs(lo) > 180 then la := null;  lo := null; end if;
+    end if;
+    insert into public.villes (nom, pays, lat, lon) values (v_ville, v_pays, la, lo) on conflict (nom) do nothing;
+    trouvee := v_ville;
+  end if;
+
+  -- Déjà suivie par l'équipe : on relie sa fiche au compte, sans rien y changer.
+  select id into fiche from public.membres
+   where compte_id is null and ville = trouvee and lower(trim(prenom || ' ' || nom)) = lower(complet) limit 1;
+  if fiche is not null then
+    update public.membres set compte_id = compte where id = fiche;
+    return;
+  end if;
+  insert into public.membres (prenom, nom, ville, statut, email, ajoute_par, ajoute_par_id, compte_id, consentement, consentement_le, consentement_par)
+  values (split_part(complet, ' ', 1),
+          case when accord then trim(substr(complet, length(split_part(complet, ' ', 1)) + 1)) else '' end,
+          trouvee, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end,
+          case when accord then complet else split_part(complet, ' ', 1) end, compte, compte,
+          accord, case when accord then current_date end, case when accord then complet end);
+end;
+$$;
 
 -- Crée le profil à l'inscription, avec le nom saisi sur le site.
 -- Le compte attend la validation d'un administrateur, sauf si le réglage
@@ -182,6 +226,12 @@ begin
   values (new.id, left(coalesce(nullif(trim(new.raw_user_meta_data->>'nom'), ''), new.email), 80),
           exists (select 1 from public.parametres where cle = 'validation_comptes' and valeur = 'non'))
   on conflict (id) do nothing;
+  -- Un problème sur la fiche ne doit jamais empêcher de créer le compte.
+  begin
+    perform public.creer_fiche_inscription(new.id, new.email, new.raw_user_meta_data);
+  exception when others then
+    raise warning 'Fiche d''inscription non créée : %', sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -290,6 +340,9 @@ begin
     return new;
   end if;
   new.maj_le := now();
+  -- Le lien avec un compte ne se pose qu'à l'inscription.
+  if tg_op = 'INSERT' then new.compte_id := null;
+  elsif new.compte_id is not null then new.compte_id := old.compte_id; end if;
   if new.consentement and (tg_op = 'INSERT' or not old.consentement) then
     new.consentement_le := current_date;
     select nom into new.consentement_par from public.profils where id = auth.uid();
@@ -361,7 +414,8 @@ end;
 $$;
 
 -- Supprime un compte. Un administrateur : seulement une demande en attente.
--- Les saisies de la personne restent, signées de son nom.
+-- Les saisies de la personne restent, signées de son nom. Si la demande n'a jamais
+-- été acceptée, la fiche créée par son inscription disparaît avec elle.
 create or replace function public.supprimer_compte(cible uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
@@ -371,6 +425,8 @@ begin
   if not public.est_super() and (select valide from public.profils where id = cible) then
     raise exception 'Seul l''administrateur principal peut supprimer un compte actif.';
   end if;
+  delete from public.membres m using public.profils p
+   where p.id = cible and not p.valide and p.ferme_le is null and m.compte_id = cible and m.ajoute_par_id = cible;
   delete from auth.users where id = cible;
 end;
 $$;
@@ -424,7 +480,7 @@ begin
   foreach t in array array['villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures'] loop
     if jsonb_typeof(donnees->t) is distinct from 'array' then continue; end if;
     for ligne in select * from jsonb_array_elements(donnees->t) loop
-      foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id'] loop
+      foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id','compte_id'] loop
         if ligne ? cle and not exists (select 1 from auth.users where id::text = ligne->>cle) then
           ligne := jsonb_set(ligne, array[cle], 'null');
         end if;
@@ -461,7 +517,7 @@ grant select, insert, update, delete on
 grant select, update (nom, role) on public.profils to authenticated;
 
 revoke all on function
-  public.creer_profil(), public.controler_role(), public.signer(), public.controler_consentement(),
+  public.creer_profil(), public.creer_fiche_inscription(uuid, text, jsonb), public.controler_role(), public.signer(), public.controler_consentement(),
   public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)

@@ -103,9 +103,19 @@
 
     <form class="lock-form" data-form="signup" hidden>
       <label class="inp"><span>Prénom et nom</span><input name="nom" autocomplete="name" maxlength="80" required></label>
+      <div class="duo">
+        <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
+        <label class="inp"><span>Ville</span><input name="ville" list="dlVillesInscription" maxlength="60" autocomplete="off" placeholder="Votre ville" required></label>
+      </div>
+      <datalist id="dlVillesInscription"></datalist>
+      <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
+        <option value="">Choisir…</option><option value="Nouveau">Nouveau : je découvre l'équipe</option>
+        <option value="En intégration">En intégration : je commence à participer</option><option value="Membre">Membre de l'équipe</option></select></label>
       <label class="inp"><span>Adresse e-mail</span><input name="mail" type="email" autocomplete="email" placeholder="vous@exemple.com" required></label>
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
+      <label class="case"><input name="accord" type="checkbox" required>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
       <p class="lock-intro">Un administrateur validera votre demande avant l'ouverture de votre accès.</p>
       <div class="err" role="alert"></div>
       <button class="btn primary lock-go" type="submit">Créer mon compte</button>
@@ -524,7 +534,7 @@
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
     son e-mail, la date et le contexte de la rencontre, son étape d'intégration, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, la date de sa dernière connexion
+    Pour un membre qui a un compte : son nom, son e-mail, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

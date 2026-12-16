@@ -36,7 +36,7 @@ do $$
 declare
   sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
   bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
-  fiche uuid; sortie uuid; com uuid; t text; chemin text;
+  fiche uuid; sortie uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
 begin
   update public.profils set role = 'membre' where role <> 'membre';
   delete from public.parametres where cle in ('validation_comptes', 'test');
@@ -135,6 +135,27 @@ begin
   perform pg_temp.essai('membre voit les photos', ali, 'select 1 from storage.objects where bucket_id = ''profils''', 'ok');
   perform pg_temp.essai('compte en attente voit les photos', att, 'select 1 from storage.objects where bucket_id = ''profils''', 'rien');
   perform pg_temp.essai('visiteur voit les photos', null, 'select 1 from storage.objects where bucket_id = ''profils''', 'rien');
+
+  -- Inscription avec pays, ville et statut : la fiche est créée et placée.
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ins@test.invalid',
+    '{"nom":"Inès Marie Test","pays":"Pays Test","ville":"Ville Inscription","lat":4.5,"lon":9.5,"statut":"Membre","accord":true}');
+  select count(*) into n from public.membres m join public.villes v on v.nom = m.ville
+   where m.compte_id = ins and m.prenom = 'Inès' and m.nom = 'Marie Test' and m.statut = 'Membre' and m.email = 'ins@test.invalid' and m.consentement and v.pays = 'Pays Test' and v.lat = 4.5;
+  if n <> 1 then raise exception 'ÉCHEC : fiche d''inscription absente ou incomplète'; end if;
+  if (select valide from public.profils where id = ins) then raise exception 'ÉCHEC : l''inscription ne doit pas ouvrir l''accès'; end if;
+  perform pg_temp.essai('inscrit en attente lit les fiches', ins, 'select 1 from public.membres', 'rien');
+  perform pg_temp.essai('appel direct de la création de fiche', bob, format('select public.creer_fiche_inscription(%L, ''x'', ''{}'')', bob), 'refus');
+  update public.membres set compte_id = null where compte_id = bob;
+  perform pg_temp.essai('membre relie une fiche à son compte', bob, format('update public.membres set compte_id = %L where id = %L', bob, fiche), 'ok');
+  if exists (select 1 from public.membres where compte_id = bob) then raise exception 'ÉCHEC : lien de compte falsifiable'; end if;
+  perform pg_temp.essai('admin refuse la demande', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
+  if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
+  -- Valeurs piégées : le compte est créé, la fiche reste correcte.
+  ins := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ins2@test.invalid',
+    '{"nom":"Pirate Test","pays":"Pays Test","ville":"Ville Piège","lat":9999,"lon":"x","statut":"super"}');
+  if not exists (select 1 from public.membres where compte_id = ins and statut = 'Nouveau' and nom = '' and email = '' and not consentement) then raise exception 'ÉCHEC : inscription sans accord'; end if;
+  if exists (select 1 from public.villes where nom = 'Ville Piège' and lat is not null) then raise exception 'ÉCHEC : coordonnées invalides acceptées'; end if;
 
   -- Suppression d'un compte : ses saisies restent, signées de son nom.
   perform pg_temp.essai('principal supprime un compte', sup, format('select public.supprimer_compte(%L)', ali), 'ok');

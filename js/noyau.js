@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 3;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 4;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -374,7 +374,21 @@ function options(sel, liste, valeur) {
   if (valeur !== undefined && sel.value !== valeur) sel.value = valeur;
 }
 
-/* ---------- Choix d'une ville, avec « nouvelle ville » ---------- */
+/* Liste complète des villes (villes.js) : chargée seulement quand on en a besoin. */
+let villesPretes = null;
+const chargerVilles = () => villesPretes ||= new Promise(ok => {
+  const n = h("script", { src: "villes.js" });
+  n.onload = ok;
+  n.onerror = () => { n.remove(); villesPretes = null; ok(); };       // hors ligne : on garde les grandes villes
+  document.head.append(n);
+});
+const villeConnue = (nom, pays) => MONDE.villes.find(x => x[1] === pays && norm(x[0]) === norm(nom));
+async function suggererVilles(liste, pays) {
+  await chargerVilles();
+  options(liste, MONDE.villes.filter(v => v[1] === pays).map(v => v[0]).sort(alpha).map(n => [n, n]));
+}
+
+/* ---------- Choix d'une ville, avec « nouvelle ville » ---------- */
 function remplirVilles(form, valeur) {
   const sel = $(".ville-choice", form), vs = villes().sort((a, b) => alpha(a.nom, b.nom));
   options(sel, [["Choisir une ville", ""], ...vs.map(v => [v.pays === "France" ? v.nom : `${v.nom} (${v.pays})`, v.nom]), ["Autre ville…", "__new"]], valeur || "");
@@ -382,15 +396,17 @@ function remplirVilles(form, valeur) {
     const neuf = sel.value === "__new";
     $$(".nouvelle-ville", form).forEach(n => { n.hidden = !neuf; $("input", n).required = neuf; });
     if (neuf && !form.nouveauPays.value) form.nouveauPays.value = "France";
+    if (neuf) suggererVilles($("#dlVilles"), form.nouveauPays.value);
   };
   sel.onchange = maj;
   maj();
 }
 /* Le pays se remplit seul quand la ville proposée est connue. */
 $$("[name=nouvelleVille]").forEach(inp => inp.addEventListener("change", () => {
-  const v = MONDE.villes.find(x => norm(x[0]) === norm(inp.value));
+  const v = villeConnue(inp.value, inp.form.nouveauPays.value) || MONDE.villes.find(x => norm(x[0]) === norm(inp.value));
   if (v) { inp.value = v[0]; inp.form.nouveauPays.value = v[1]; }
 }));
+$$("[name=nouveauPays]").forEach(inp => inp.addEventListener("change", () => suggererVilles($("#dlVilles"), inp.value)));
 /* Renvoie { ville } ou { erreur } ; crée la ville si elle n'existe pas encore. */
 async function villeChoisie(form) {
   if (form.ville.value !== "__new") return form.ville.value ? { ville: form.ville.value } : { erreur: "Choisissez une ville." };
@@ -402,7 +418,8 @@ async function villeChoisie(form) {
   const deja = ETAT.villes.find(v => norm(v.nom) === norm(nom) && (v.pays || "France") === p[0]);
   if (deja) return { ville: deja.nom };
   if (ETAT.villes.some(v => norm(v.nom) === norm(nom))) nom = `${nom} (${p[0]})`;   // homonyme dans un autre pays
-  const geo = MONDE.villes.find(x => x[1] === p[0] && norm(x[0]) === norm(form.nouvelleVille.value));
+  await chargerVilles();
+  const geo = villeConnue(form.nouvelleVille.value, p[0]);
   const { error } = await sb.from("villes").insert({ nom, pays: p[0], lat: geo ? geo[2] : null, lon: geo ? geo[3] : null, effectif: 0 });
   if (error && error.code !== "23505") return { erreur: traduire(error) };
   return { ville: nom };
