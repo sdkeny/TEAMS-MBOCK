@@ -7,7 +7,9 @@
 const enAttente = p => p.valide === false && !p.ferme_le;
 function afficherEntete() {
   $("#meName").textContent = moi.nom;
-  $("#meAv").textContent = initiales(moi.nom);
+  const pastille = avatar(moi.nom, moi.id);
+  pastille.id = "meAv";
+  $("#meAv").replaceWith(pastille);
   $$(".admin-only").forEach(n => { n.hidden = !suisAdmin(); });
   $$(".super-only").forEach(n => { n.hidden = !suisSuper(); });
   options($("#dlNoms"), ETAT.membres.map(m => `${nomComplet(m)}, ${m.ville}`).sort(alpha).map(n => [n, n]));
@@ -29,7 +31,7 @@ function afficherPresence() {
   $("#presenceTxt").textContent = liaison === "off" ? "Hors ligne" : liaison === "wait" ? "Connexion…" : gens.length ? `${gens.length} en ligne` : "En direct";
   $("#presencePop").replaceChildren(
     liaison === "off" ? h("p", null, "La liaison en direct est coupée. Vos saisies restent possibles ; celles des autres apparaîtront au retour de la liaison.") : "",
-    ...(gens.length ? gens.map(p => h("div", { class: "pp-row" }, h("span", { class: "av", "aria-hidden": "true" }, initiales(p.nom)), p.nom, moi && p.id === moi.id ? h("small", null, "vous") : null))
+    ...(gens.length ? gens.map(p => h("div", { class: "pp-row" }, avatar(p.nom, p.id), p.nom, moi && p.id === moi.id ? h("small", null, "vous") : null))
       : [h("p", null, "Aucun membre en ligne à afficher.")]));
 }
 function ouvrirPresence(oui) { $("#presencePop").hidden = !oui; $("#presenceBtn").setAttribute("aria-expanded", oui); }
@@ -60,6 +62,10 @@ async function ouvrirDonnees() {
   if (suisAdmin()) { await Promise.all([chargerComptes(), charger("profils").catch(() => {})]); if (!$("#mData").hidden) { afficherEntete(); afficherDonnees(); } }
 }
 function afficherDonnees() {
+  const aPhoto = !!ETAT.profils.find(p => p.id === moi.id)?.photo;
+  $("#accPhoto").replaceChildren(avatar(moi.nom, moi.id, "xl"));
+  $("#btnPhoto").textContent = aPhoto ? "Changer la photo" : "Ajouter une photo";
+  $("#btnPhotoRetirer").hidden = !aPhoto;
   $("#accNom").textContent = moi.nom;
   $("#accMail").textContent = moi.email || "";
   $("#accRole").textContent = suisSuper() ? "Administrateur principal" : suisAdmin() ? "Administrateur" : "Membre";
@@ -83,6 +89,7 @@ function afficherComptes() {
       const b = bouton(texte, "sm " + classe, async () => {
         if (question && !await confirmer(...question)) return;
         if (!await ecrire(b, () => sb.rpc(fn, args))) return;
+        if (fn === "supprimer_compte") effacerPhotoProfil(p.photo);
         toast(fait);
         await chargerComptes();
         rafraichir("profils");
@@ -98,7 +105,7 @@ function afficherComptes() {
       p.role === "membre" ? rpc("Fermer l'accès", "danger", [`Fermer l'accès de ${p.nom} ?`, "Cette personne ne pourra plus rien lire ni écrire. Vous pourrez rouvrir son accès à tout moment.", "Fermer l'accès"],
         "definir_acces", { cible: p.id, ouvert: false }, "Accès fermé.") : null
     ];
-    return h("div", { class: "adm-row" },
+    return h("div", { class: "adm-row" }, avatar(p.nom, p.id, "lg"),
       h("div", { class: "grow" }, h("b", null, p.nom), etat ? h("span", { class: "pill" + (p.valide === false ? " alerte" : "") }, etat) : null, moiMeme ? h("small", null, " vous") : null,
         h("div", { class: "adm-sous" }, [p.email, inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
       h("div", { class: "act" }, actions));
@@ -135,6 +142,86 @@ $("#btnMdp").addEventListener("click", async () => {
   const nouveau = await demander({ titre: "Changer mon mot de passe", texte: "Au moins 10 caractères, avec des lettres et des chiffres.", oui: "Enregistrer", controle: erreurMdp,
     champ: { label: "Nouveau mot de passe", type: "password" } });
   if (nouveau && await ecrire($("#btnMdp"), () => sb.auth.updateUser({ password: nouveau }))) toast("Mot de passe modifié.");
+});
+
+/* ---------- Photo de profil ---------- */
+/* cadre : l'image choisie, le point visé (x, y, en pixels de l'image) et le zoom. */
+let cadre = null;
+const coteCadre = () => Math.min(cadre.img.width, cadre.img.height) / cadre.zoom;
+function dessinerCadre(c = $("#photoCadre")) {
+  if (!cadre) return;
+  const cote = coteCadre(), borne = (v, max) => Math.min(Math.max(v, cote / 2), max - cote / 2);
+  cadre.x = borne(cadre.x, cadre.img.width);
+  cadre.y = borne(cadre.y, cadre.img.height);
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(cadre.img, cadre.x - cote / 2, cadre.y - cote / 2, cote, cote, 0, 0, c.width, c.height);
+}
+function zoomerCadre(z) {
+  if (!cadre) return;
+  cadre.zoom = Math.min(4, Math.max(1, z));
+  $("#photoZoom").value = cadre.zoom;
+  dessinerCadre();
+}
+async function effacerPhotoProfil(chemin) {
+  if (!chemin) return;
+  const { error } = await sb.storage.from("profils").remove([chemin]);
+  if (error) console.warn("Photo de profil non effacée du stockage", error);
+}
+$("#btnPhoto").addEventListener("click", () => $("#fichierPhoto").click());
+$("#fichierPhoto").addEventListener("change", async e => {
+  const fichier = e.target.files[0];
+  e.target.value = "";
+  if (!fichier) return;
+  let img;
+  try { img = await lirePhoto(fichier); } catch (x) { return informer("Photo non lisible", x.message); }
+  if (!moi?.valide) return img.close();
+  cadre?.img.close();
+  cadre = { img, x: img.width / 2, y: img.height / 2, zoom: 1 };
+  $("#mPhoto .err").textContent = "";
+  ouvrirModal("mPhoto", "#photoZoom");
+  zoomerCadre(1);
+});
+$("#photoZoom").addEventListener("input", e => zoomerCadre(Number(e.target.value)));
+$("#photoCadre").addEventListener("wheel", e => { e.preventDefault(); zoomerCadre(cadre.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+$("#photoCadre").addEventListener("pointerdown", e => e.currentTarget.setPointerCapture(e.pointerId));
+$("#photoCadre").addEventListener("pointermove", e => {
+  if (!cadre || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+  const k = coteCadre() / e.currentTarget.clientWidth;
+  cadre.x -= e.movementX * k;
+  cadre.y -= e.movementY * k;
+  dessinerCadre();
+});
+$("#photoCadre").addEventListener("keydown", e => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d || !cadre) return;
+  e.preventDefault();
+  cadre.x += d[0] * coteCadre() / 20;
+  cadre.y += d[1] * coteCadre() / 20;
+  dessinerCadre();
+});
+$("#photoAnnuler").addEventListener("click", ouvrirDonnees);
+/* Redessinée en 320 px : légère, et sans aucune métadonnée (date, GPS…). */
+$("#photoEnregistrer").addEventListener("click", async e => {
+  if (!cadre) return;
+  const c = h("canvas", { width: 320, height: 320 }), ancienne = ETAT.profils.find(p => p.id === moi.id)?.photo, chemin = `${moi.id}/${crypto.randomUUID()}.jpg`;
+  dessinerCadre(c);
+  const ok = await ecrire(e.currentTarget, async () => {
+    const { error } = await sb.storage.from("profils").upload(chemin, await enJpeg(c), { contentType: "image/jpeg", cacheControl: "31536000" });
+    return error ? { error } : sb.rpc("definir_photo", { chemin });
+  }, ["profils"], $("#mPhoto .err"));
+  if (!ok) { effacerPhotoProfil(chemin); return; }
+  effacerPhotoProfil(ancienne);
+  if (!$("#mPhoto").hidden) ouvrirDonnees();
+  toast("Photo de profil enregistrée.");
+});
+$("#btnPhotoRetirer").addEventListener("click", async e => {
+  const b = e.currentTarget, ancienne = ETAT.profils.find(p => p.id === moi.id)?.photo;
+  if (!await confirmer("Retirer votre photo ?", "Vos initiales s'afficheront à la place.", "Retirer")) return;
+  if (!await ecrire(b, () => sb.rpc("definir_photo", { chemin: null }), ["profils"])) return;
+  effacerPhotoProfil(ancienne);
+  toast("Photo de profil retirée.");
 });
 
 /* ---------- Conservation : fiches sans activité ---------- */
@@ -398,6 +485,7 @@ async function ouvrirSession(session) {
     moi = null;
     TABLES.forEach(t => { ETAT[t] = []; });             // rien ne reste en mémoire après la déconnexion
     comptes = [];
+    oublierPhotosProfil();
     arreterEcoute();
     fermerTout();
     $("#toasts").replaceChildren();

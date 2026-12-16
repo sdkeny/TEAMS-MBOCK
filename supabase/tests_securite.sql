@@ -36,7 +36,7 @@ do $$
 declare
   sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
   bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
-  fiche uuid; sortie uuid; com uuid; t text;
+  fiche uuid; sortie uuid; com uuid; t text; chemin text;
 begin
   update public.profils set role = 'membre' where role <> 'membre';
   delete from public.parametres where cle in ('validation_comptes', 'test');
@@ -117,6 +117,24 @@ begin
   perform pg_temp.essai('5e administrateur', sup, format('update public.profils set role = ''admin'' where id = %L', att), 'refus');
   perform pg_temp.essai('admin supprime un compte actif', adm, format('select public.supprimer_compte(%L)', att), 'refus');
   perform pg_temp.essai('retirer un administrateur', sup, format('update public.profils set role = ''membre'' where id = %L', ali), 'ok');
+
+  -- Photo de profil : la sienne seulement, dans un espace privé.
+  if exists (select 1 from storage.buckets where id = 'profils' and public) then raise exception 'ÉCHEC : les photos de profil ne doivent pas être publiques'; end if;
+  update public.profils set valide = false where id = att;
+  chemin := bob || '/' || gen_random_uuid() || '.jpg';
+  perform pg_temp.essai('membre dépose sa photo', bob, format('insert into storage.objects (bucket_id, name) values (''profils'', %L)', chemin), 'ok');
+  perform pg_temp.essai('membre dépose une photo chez un autre', ali, format('insert into storage.objects (bucket_id, name) values (''profils'', %L)', bob || '/x.jpg'), 'refus');
+  perform pg_temp.essai('compte en attente dépose une photo', att, format('insert into storage.objects (bucket_id, name) values (''profils'', %L)', att || '/x.jpg'), 'refus');
+  perform pg_temp.essai('membre choisit sa photo', bob, format('select public.definir_photo(%L)', chemin), 'ok');
+  if (select photo from public.profils where id = bob) is distinct from chemin then raise exception 'ÉCHEC : photo non enregistrée'; end if;
+  perform pg_temp.essai('membre prend la photo d''un autre', ali, format('select public.definir_photo(%L)', chemin), 'refus');
+  perform pg_temp.essai('membre met une adresse extérieure', ali, 'select public.definir_photo(''https://exemple.invalid/x.jpg'')', 'refus');
+  perform pg_temp.essai('compte en attente choisit une photo', att, 'select public.definir_photo(null)', 'refus');
+  perform pg_temp.essai('visiteur choisit une photo', null, 'select public.definir_photo(null)', 'refus');
+  perform pg_temp.essai('membre écrit la photo d''un autre', ali, format('update public.profils set photo = null where id = %L', bob), 'refus');
+  perform pg_temp.essai('membre voit les photos', ali, 'select 1 from storage.objects where bucket_id = ''profils''', 'ok');
+  perform pg_temp.essai('compte en attente voit les photos', att, 'select 1 from storage.objects where bucket_id = ''profils''', 'rien');
+  perform pg_temp.essai('visiteur voit les photos', null, 'select 1 from storage.objects where bucket_id = ''profils''', 'rien');
 
   -- Suppression d'un compte : ses saisies restent, signées de son nom.
   perform pg_temp.essai('principal supprime un compte', sup, format('select public.supprimer_compte(%L)', ali), 'ok');

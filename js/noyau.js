@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 2;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 3;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -83,6 +83,33 @@ const alpha = (a, b) => a.localeCompare(b, "fr");
 
 const nomComplet = m => `${m.prenom} ${m.nom}`.trim();
 const initiales = nom => (nom || "?").split(/\s+/).filter(Boolean).map(x => x[0]).slice(0, 2).join("").toUpperCase() || "?";
+
+/* Pastille d'un compte : sa photo de profil, sinon ses initiales. L'espace de
+   stockage est privé : la photo est téléchargée une fois, puis gardée en mémoire. */
+const photosProfil = new Map();      // chemin → adresse locale, ou null pendant le chargement
+function avatar(nom, id, classe = "") {
+  const n = h("span", { class: "av " + classe, "aria-hidden": "true" }, initiales(nom));
+  const chemin = id && ETAT.profils.find(p => p.id === id)?.photo;
+  if (!chemin) return n;
+  n.dataset.photo = chemin;
+  if (photosProfil.get(chemin)) n.replaceChildren(h("img", { src: photosProfil.get(chemin), alt: "" }));
+  else if (!photosProfil.has(chemin)) chargerPhotoProfil(chemin);
+  return n;
+}
+async function chargerPhotoProfil(chemin) {
+  photosProfil.set(chemin, null);
+  let data = null;
+  try { ({ data } = await sb.storage.from("profils").download(chemin)); } catch (e) {}
+  if (!photosProfil.has(chemin)) return;                                        // déconnexion entre-temps
+  if (!data) { setTimeout(() => photosProfil.get(chemin) === null && photosProfil.delete(chemin), 60000); return; }   // on garde les initiales
+  const url = URL.createObjectURL(data);
+  photosProfil.set(chemin, url);
+  $$(".av[data-photo]").filter(n => n.dataset.photo === chemin).forEach(n => n.replaceChildren(h("img", { src: url, alt: "" })));
+}
+function oublierPhotosProfil() {
+  photosProfil.forEach(url => url && URL.revokeObjectURL(url));
+  photosProfil.clear();
+}
 const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[2]).couleur;
 
 /* Créneau de prière : durée réelle, même après minuit ou un changement d'heure. */

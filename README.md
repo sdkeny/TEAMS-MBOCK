@@ -26,6 +26,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 |---|:-:|:-:|:-:|:-:|
 | Lire les données | | ✓ | ✓ | ✓ |
 | Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
+| Mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
 | Modifier ou supprimer une sortie, une retraite | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Saisir les heures et les objectifs de prière | | | ✓ | ✓ |

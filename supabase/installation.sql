@@ -29,6 +29,7 @@ create table if not exists public.profils (
 alter table public.profils add column if not exists valide boolean not null default true;
 alter table public.profils alter column valide set default false;
 alter table public.profils add column if not exists ferme_le timestamptz;   -- accès fermé par un administrateur
+alter table public.profils add column if not exists photo text;              -- chemin dans l'espace « profils »
 
 -- Villes de l'équipe : coordonnées et effectif recensé.
 create table if not exists public.villes (
@@ -169,7 +170,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 2 $$;
+returns integer language sql stable set search_path = '' as $$ select 3 $$;
 
 -- Crée le profil à l'inscription, avec le nom saisi sur le site.
 -- Le compte attend la validation d'un administrateur, sauf si le réglage
@@ -374,6 +375,21 @@ begin
 end;
 $$;
 
+-- Photo de profil : chacun change la sienne, et rien d'autre de son profil.
+-- Le fichier est dans l'espace « profils », sous un dossier à son identifiant.
+create or replace function public.definir_photo(chemin text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.est_valide() then
+    raise exception 'Compte non validé.';
+  end if;
+  if chemin is not null and chemin !~ ('^' || auth.uid()::text || '/[0-9a-f-]{36}\.jpg$') then
+    raise exception 'Photo non reconnue.';
+  end if;
+  update public.profils set photo = chemin where id = auth.uid();
+end;
+$$;
+
 -- Nouveau mot de passe donné par un administrateur, sans e-mail.
 -- Le principal réinitialise tout le monde ; un admin, seulement les membres.
 create or replace function public.admin_reinit_mdp(cible uuid, nouveau text)
@@ -448,12 +464,12 @@ revoke all on function
   public.creer_profil(), public.controler_role(), public.signer(), public.controler_consentement(),
   public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)
   from public, anon, authenticated;
 grant execute on function
   public.est_valide(), public.est_admin(), public.est_super(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)
   to authenticated;
 grant execute on function public.version_base() to anon, authenticated;
 
@@ -575,7 +591,8 @@ end;
 $$;
 
 -- =====================================================================
---  6. PHOTOS DES RETRAITES (Supabase Storage)
+--  6. PHOTOS (Supabase Storage)
+--     Retraites :
 --     JPEG, PNG et WebP, 5 Mo au plus. Une photo s'ouvre avec son lien
 --     (impossible à deviner) ; la liste des photos est réservée à l'équipe.
 -- =====================================================================
@@ -593,6 +610,25 @@ create policy retraites_photos_upload on storage.objects
 drop policy if exists retraites_photos_delete on storage.objects;
 create policy retraites_photos_delete on storage.objects
   for delete to authenticated using (bucket_id = 'retraites' and (select public.est_valide()));
+
+-- Photos de profil : espace privé, lisible par les seuls comptes validés.
+-- Chacun dépose dans son dossier ; un administrateur peut aussi y effacer.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('profils', 'profils', false, 1048576, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists profils_photos_read on storage.objects;
+create policy profils_photos_read on storage.objects
+  for select to authenticated using (bucket_id = 'profils' and (select public.est_valide()));
+drop policy if exists profils_photos_upload on storage.objects;
+create policy profils_photos_upload on storage.objects
+  for insert to authenticated with check (bucket_id = 'profils' and (select public.est_valide())
+    and split_part(name, '/', 1) = (select auth.uid())::text);
+drop policy if exists profils_photos_delete on storage.objects;
+create policy profils_photos_delete on storage.objects
+  for delete to authenticated using (bucket_id = 'profils' and (select public.est_valide())
+    and (split_part(name, '/', 1) = (select auth.uid())::text or (select public.est_admin())));
 
 -- =====================================================================
 --  7. LES 22 VILLES DE L'ÉQUIPE (fichier Excel de l'équipe)

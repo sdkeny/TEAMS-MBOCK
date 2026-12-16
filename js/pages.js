@@ -458,7 +458,7 @@ function ouvrirFiche(id) {
     h("div", null, pri.map(p => lignePriere(p, null))),
     h("div", { class: "line-form" }, champ, btn),
     h("h3", null, "Commentaires"),
-    h("div", null, coms.length ? coms.map(c => h("div", { class: "comment" }, h("span", { class: "av lg", "aria-hidden": "true" }, initiales(c.auteur)),
+    h("div", null, coms.length ? coms.map(c => h("div", { class: "comment" }, avatar(c.auteur, c.auteur_id, "lg"),
       h("div", { class: "grow" }, h("div", { class: "meta" }, h("b", null, c.auteur), ` · ${fmtDate(c.cree_le)}`), h("div", { class: "txt" }, c.texte)),
       peutCorriger(c.auteur_id) ? btnIcone("supprimer", "Supprimer ce commentaire", async () => {
         if (await confirmer("Supprimer ce commentaire ?", c.texte.slice(0, 160))) ecrire(null, () => sb.from("commentaires").delete().eq("id", c.id), ["commentaires"]);
@@ -753,18 +753,21 @@ function afficherPhotosGardees() {
     h("button", { type: "button", "aria-label": "Retirer cette photo", title: "Retirer cette photo", onclick: () => { photosGardees = photosGardees.filter(x => x !== url); $("#retraiteForm").dataset.modifie = "1"; afficherPhotosGardees(); } }, ico("fermer")))));
 }
 
+async function lirePhoto(fichier) {
+  try { return await createImageBitmap(fichier, { imageOrientation: "from-image" }); }
+  catch (e) { throw new Error(`« ${fichier.name} » n'est pas une photo lisible. Utilisez JPEG, PNG ou WebP.`); }
+}
+const enJpeg = c => new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error("Photo illisible.")), "image/jpeg", .85));
 /* Redessine la photo : 2 000 px au plus, et plus aucune métadonnée (date, GPS…). */
 async function preparerPhoto(fichier) {
-  let img;
-  try { img = await createImageBitmap(fichier, { imageOrientation: "from-image" }); }
-  catch (e) { throw new Error(`« ${fichier.name} » n'est pas une photo lisible. Utilisez JPEG, PNG ou WebP.`); }
+  const img = await lirePhoto(fichier);
   const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
   const x = c.getContext("2d");
   x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
   x.drawImage(img, 0, 0, c.width, c.height);
   img.close();
-  return new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error("Photo illisible.")), "image/jpeg", .85));
+  return enJpeg(c);
 }
 async function envoyerPhotos(fichiers, urls) {
   for (const fichier of fichiers) {
