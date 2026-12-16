@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 4;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 5;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -383,6 +383,21 @@ const chargerVilles = () => villesPretes ||= new Promise(ok => {
   document.head.append(n);
 });
 const villeConnue = (nom, pays) => MONDE.villes.find(x => x[1] === pays && norm(x[0]) === norm(nom));
+/* Ville déclarée par la personne elle-même : prise dans la liste, donc placée sur la carte. */
+async function lieuDeclare(f) {
+  await chargerVilles();
+  const pays = f.pays.value, saisie = f.ville.value.trim(), v = villeConnue(saisie, pays) || ETAT.villes.filter(x => x.pays === pays && norm(x.nom) === norm(saisie)).map(x => [x.nom, pays, x.lat, x.lon])[0];
+  if (!v && MONDE.villes.some(x => x[1] === pays)) return { erreur: `« ${saisie} » n'est pas dans la liste pour ce pays. Choisissez une ville proposée, ou la plus proche de chez vous.` };
+  return { pays, ville: v ? v[0] : saisie, lat: v?.[2], lon: v?.[3] };
+}
+/* Pays et ville liés : changer de pays vide la ville et renouvelle les suggestions. */
+function lierPaysVille(f, liste) {
+  options(f.pays, MONDE.pays.map(p => [p[0], p[0]]));
+  $$("option", f.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
+  f.pays.value = "France";
+  f.pays.addEventListener("change", () => { f.ville.value = ""; suggererVilles(liste, f.pays.value); });
+  f.ville.addEventListener("focus", () => suggererVilles(liste, f.pays.value));
+}
 async function suggererVilles(liste, pays) {
   await chargerVilles();
   options(liste, MONDE.villes.filter(v => v[1] === pays).map(v => v[0]).sort(alpha).map(n => [n, n]));

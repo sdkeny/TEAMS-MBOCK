@@ -172,7 +172,28 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 4 $$;
+returns integer language sql stable set search_path = '' as $$ select 5 $$;
+
+-- Retrouve la ville indiquée, ou l'ajoute avec son pays et sa position.
+create or replace function public.ville_declaree(infos jsonb)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  v_pays  text := left(trim(coalesce(infos->>'pays', '')), 60);
+  v_ville text := left(trim(coalesce(infos->>'ville', '')), 60);
+  la double precision; lo double precision; trouvee text;
+begin
+  if v_pays = '' or v_ville = '' then return null; end if;
+  select nom into trouvee from public.villes where pays = v_pays and lower(nom) in (lower(v_ville), lower(v_ville || ' (' || v_pays || ')')) limit 1;
+  if trouvee is not null then return trouvee; end if;
+  if exists (select 1 from public.villes where lower(nom) = lower(v_ville)) then v_ville := v_ville || ' (' || v_pays || ')'; end if;   -- homonyme
+  if jsonb_typeof(infos->'lat') = 'number' and jsonb_typeof(infos->'lon') = 'number' then
+    la := (infos->>'lat')::double precision;  lo := (infos->>'lon')::double precision;
+    if abs(la) > 90 or abs(lo) > 180 then la := null;  lo := null; end if;
+  end if;
+  insert into public.villes (nom, pays, lat, lon) values (v_ville, v_pays, la, lo) on conflict (nom) do nothing;
+  return v_ville;
+end;
+$$;
 
 -- Crée la fiche de la personne qui s'inscrit : pays, ville, statut. Elle apparaît
 -- aussitôt sur la carte. Ces informations viennent d'un visiteur : tout est borné.
@@ -180,25 +201,15 @@ create or replace function public.creer_fiche_inscription(compte uuid, courriel 
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   complet text := left(regexp_replace(trim(coalesce(infos->>'nom', '')), '\s+', ' ', 'g'), 80);
-  v_pays  text := left(trim(coalesce(infos->>'pays', '')), 60);
-  v_ville text := left(trim(coalesce(infos->>'ville', '')), 60);
   v_statut text := infos->>'statut';
   accord  boolean := coalesce(infos->>'accord', '') = 'true';
-  la double precision; lo double precision; trouvee text; fiche uuid;
+  trouvee text; fiche uuid;
 begin
-  if complet = '' or v_pays = '' or v_ville = '' then return; end if;      -- inscription sans ces informations
+  if complet = '' then return; end if;
   if v_statut is null or v_statut not in ('Nouveau', 'En intégration', 'Membre') then v_statut := 'Nouveau'; end if;
 
-  select nom into trouvee from public.villes where lower(nom) = lower(v_ville) and pays = v_pays;
-  if trouvee is null then
-    if exists (select 1 from public.villes where lower(nom) = lower(v_ville)) then v_ville := v_ville || ' (' || v_pays || ')'; end if;   -- homonyme
-    if jsonb_typeof(infos->'lat') = 'number' and jsonb_typeof(infos->'lon') = 'number' then
-      la := (infos->>'lat')::double precision;  lo := (infos->>'lon')::double precision;
-      if abs(la) > 90 or abs(lo) > 180 then la := null;  lo := null; end if;
-    end if;
-    insert into public.villes (nom, pays, lat, lon) values (v_ville, v_pays, la, lo) on conflict (nom) do nothing;
-    trouvee := v_ville;
-  end if;
+  trouvee := public.ville_declaree(infos);
+  if trouvee is null then return; end if;
 
   -- Déjà suivie par l'équipe : on relie sa fiche au compte, sans rien y changer.
   select id into fiche from public.membres
@@ -213,6 +224,33 @@ begin
           trouvee, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end,
           case when accord then complet else split_part(complet, ' ', 1) end, compte, compte,
           accord, case when accord then current_date end, case when accord then complet end);
+end;
+$$;
+
+-- « Mes informations » : un membre complète ou corrige sa propre fiche.
+-- Le nom et l'e-mail viennent de son compte, jamais du navigateur.
+create or replace function public.completer_ma_fiche(infos jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  moi uuid := auth.uid(); fiche uuid; lieu text; complet text; courriel text;
+begin
+  if not public.est_valide() then raise exception 'Compte non validé.'; end if;
+  if coalesce(infos->>'accord', '') <> 'true' then raise exception 'Votre accord est nécessaire pour enregistrer ces informations.'; end if;
+  if coalesce(infos->>'statut', '') not in ('Nouveau', 'En intégration', 'Membre') then raise exception 'Choisissez votre statut.'; end if;
+  lieu := public.ville_declaree(infos);
+  if lieu is null then raise exception 'Indiquez votre pays et votre ville.'; end if;
+  select p.nom, u.email into complet, courriel from public.profils p join auth.users u on u.id = p.id where p.id = moi;
+
+  perform set_config('mbock.import', 'oui', true);      -- ces champs sont déjà contrôlés ici
+  select id into fiche from public.membres where compte_id = moi order by cree_le limit 1;
+  if fiche is null then
+    perform public.creer_fiche_inscription(moi, courriel, infos || jsonb_build_object('nom', complet));
+    select id into fiche from public.membres where compte_id = moi order by cree_le limit 1;
+  end if;
+  update public.membres set ville = lieu, statut = infos->>'statut', tel = left(trim(coalesce(infos->>'tel', '')), 30), maj_le = now(),
+    consentement = true, consentement_le = coalesce(consentement_le, current_date), consentement_par = coalesce(consentement_par, complet)
+   where id = fiche;
+  perform set_config('mbock.import', '', true);
 end;
 $$;
 
@@ -517,7 +555,7 @@ grant select, insert, update, delete on
 grant select, update (nom, role) on public.profils to authenticated;
 
 revoke all on function
-  public.creer_profil(), public.creer_fiche_inscription(uuid, text, jsonb), public.controler_role(), public.signer(), public.controler_consentement(),
+  public.creer_profil(), public.creer_fiche_inscription(uuid, text, jsonb), public.ville_declaree(jsonb), public.completer_ma_fiche(jsonb), public.controler_role(), public.signer(), public.controler_consentement(),
   public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)
@@ -525,7 +563,7 @@ revoke all on function
 grant execute on function
   public.est_valide(), public.est_admin(), public.est_super(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb)
   to authenticated;
 grant execute on function public.version_base() to anon, authenticated;
 

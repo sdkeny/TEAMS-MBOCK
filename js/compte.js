@@ -69,6 +69,10 @@ function afficherDonnees() {
   $("#accNom").textContent = moi.nom;
   $("#accMail").textContent = moi.email || "";
   $("#accRole").textContent = suisSuper() ? "Administrateur principal" : suisAdmin() ? "Administrateur" : "Membre";
+  const fiche = maFiche();
+  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, fiche.tel].filter(Boolean).join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
+  $("#btnInfos").textContent = fiche ? "Modifier mes informations" : "Compléter mes informations";
+  $("#btnInfos").classList.toggle("primary", !fiche);
   if (!suisAdmin()) return;
   afficherComptes();
   afficherConservation();
@@ -143,6 +147,37 @@ $("#btnMdp").addEventListener("click", async () => {
   const nouveau = await demander({ titre: "Changer mon mot de passe", texte: "Au moins 10 caractères, avec des lettres et des chiffres.", oui: "Enregistrer", controle: erreurMdp,
     champ: { label: "Nouveau mot de passe", type: "password" } });
   if (nouveau && await ecrire($("#btnMdp"), () => sb.auth.updateUser({ password: nouveau }))) toast("Mot de passe modifié.");
+});
+
+/* ---------- Mes informations : pays, ville, statut ---------- */
+const maFiche = () => ETAT.membres.filter(m => m.compte_id === moi.id).sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || ""))[0];
+$("#btnInfos").addEventListener("click", () => {
+  const f = $("#infosForm"), m = maFiche();
+  f.reset();
+  $(".err", f).textContent = "";
+  if (m) {
+    f.pays.value = paysDe(m.ville);
+    f.ville.value = m.ville;
+    f.statut.value = m.statut;                       // « À relancer » n'est pas proposé : la personne choisit
+    if (f.statut.selectedIndex < 0) f.statut.value = "";
+    f.tel.value = m.tel;
+    f.accord.checked = m.consentement;
+  }
+  ouvrirModal("mInfos", "#infosForm [name=pays]");
+});
+$("#infosAnnuler").addEventListener("click", () => { $("#infosForm").reset(); ouvrirDonnees(); });
+$("#infosForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), btn = e.submitter;
+  err.textContent = "";
+  btn.disabled = true;
+  const lieu = await lieuDeclare(f);
+  btn.disabled = false;
+  if (lieu.erreur) { err.textContent = lieu.erreur; return; }
+  if (!await ecrire(btn, () => sb.rpc("completer_ma_fiche", { infos: { ...lieu, statut: f.statut.value, tel: f.tel.value.trim(), accord: f.accord.checked } }), ["villes", "membres"], err)) return;
+  f.reset();
+  if (!$("#mInfos").hidden) ouvrirDonnees();
+  toast("Vos informations sont enregistrées.");
 });
 
 /* ---------- Photo de profil ---------- */
@@ -396,11 +431,10 @@ form("login").addEventListener("submit", e => occupe(e, "Vérification…", asyn
 form("signup").addEventListener("submit", e => occupe(e, "Création…", async f => {
   const nom = f.nom.value.trim().replace(/\s+/g, " "), mail = f.mail.value.trim();
   if (nom.split(" ").length < 2) return "Indiquez votre prénom et votre nom.";
-  await chargerVilles();
-  const pays = f.pays.value, saisie = f.ville.value.trim(), lieu = villeConnue(saisie, pays);
-  if (!lieu && MONDE.villes.some(v => v[1] === pays)) return `« ${saisie} » n'est pas dans la liste pour ce pays. Choisissez une ville proposée, ou la plus proche de chez vous.`;
+  const lieu = await lieuDeclare(f);
+  if (lieu.erreur) return lieu.erreur;
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
-  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, pays, ville: lieu ? lieu[0] : saisie, lat: lieu?.[2], lon: lieu?.[3], statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
+  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...lieu, statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
   f.reset();
   suggererVilles($("#dlVillesInscription"), f.pays.value);
@@ -530,12 +564,8 @@ async function ouvrirSession(session) {
 }
 
 async function demarrer() {
-  const insc = form("signup");
-  options(insc.pays, MONDE.pays.map(p => [p[0], p[0]]));
-  $$("option", insc.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
-  insc.pays.value = "France";
-  insc.pays.addEventListener("change", () => { insc.ville.value = ""; suggererVilles($("#dlVillesInscription"), insc.pays.value); });
-  insc.ville.addEventListener("focus", () => suggererVilles($("#dlVillesInscription"), insc.pays.value));
+  lierPaysVille(form("signup"), $("#dlVillesInscription"));
+  lierPaysVille($("#infosForm"), $("#dlVillesInfos"));
   options($("#dlPays"), MONDE.pays.map(p => [p[0], p[0]]));
   $$(".super-name").forEach(n => { n.textContent = CONFIG.superAdmin; });
   $(".rgpd-responsable").textContent = CONFIG.responsable || `L'association porteuse de l'équipe Mbock, représentée sur ce site par ${CONFIG.superAdmin}.`;

@@ -483,7 +483,9 @@
       </div>
     </div>
   </div>
+  <p class="m-hint" id="accInfos"></p>
   <div class="btn-ligne">
+    <button class="btn" type="button" id="btnInfos">Compléter mes informations</button>
     <button class="btn" type="button" id="btnMdp">Changer mon mot de passe</button>
     <button class="btn" type="button" id="btnLogout">Se déconnecter</button>
     <button class="btn ghost" type="button" id="btnLogoutTous">Déconnecter tous mes appareils</button>
@@ -513,6 +515,28 @@
   </section>
 </div>
 
+<!-- ======================= Mes informations ======================= -->
+<div class="modal" id="mInfos" role="dialog" aria-modal="true" aria-labelledby="mInfosT" hidden>
+  <h2 id="mInfosT">Mes informations</h2>
+  <form id="infosForm">
+    <div class="form-grid">
+      <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
+      <label class="inp"><span>Ville</span><input name="ville" list="dlVillesInfos" maxlength="60" autocomplete="off" placeholder="Votre ville" required></label>
+      <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
+        <option value="">Choisir…</option><option value="Nouveau">Nouveau</option><option value="En intégration">En intégration</option><option value="Membre">Membre de l'équipe</option></select></label>
+      <label class="inp"><span>Téléphone (facultatif)</span><input name="tel" type="tel" maxlength="30" autocomplete="tel"></label>
+      <label class="case full"><input name="accord" type="checkbox" required>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
+    </div>
+    <datalist id="dlVillesInfos"></datalist>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" id="infosAnnuler">Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
 <!-- ======================= Photo de profil ======================= -->
 <div class="modal petite" id="mPhoto" role="dialog" aria-modal="true" aria-labelledby="mPhotoT" aria-describedby="mPhotoD" hidden>
   <div class="modal-tete"><h2 id="mPhotoT">Cadrer votre photo</h2>
@@ -534,7 +558,7 @@
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
     son e-mail, la date et le contexte de la rencontre, son étape d'intégration, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone s'il le donne, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

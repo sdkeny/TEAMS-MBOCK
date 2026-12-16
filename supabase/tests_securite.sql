@@ -150,6 +150,17 @@ begin
   if exists (select 1 from public.membres where compte_id = bob) then raise exception 'ÉCHEC : lien de compte falsifiable'; end if;
   perform pg_temp.essai('admin refuse la demande', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
+  -- « Mes informations » : sa propre fiche seulement.
+  perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"0611","accord":true,"nom":"Faux Nom"}'')', 'ok');
+  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"En intégration","tel":"","accord":true}'')', 'ok');
+  select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'En intégration' and tel = '' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
+  if n <> 1 or (select count(*) from public.membres where compte_id = bob) <> 1 then raise exception 'ÉCHEC : fiche personnelle incorrecte'; end if;
+  perform pg_temp.essai('statut interdit', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"super","accord":true}'')', 'refus');
+  perform pg_temp.essai('sans accord', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre"}'')', 'refus');
+  perform pg_temp.essai('compte en attente complète sa fiche', att, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
+  perform pg_temp.essai('visiteur complète une fiche', null, 'select public.completer_ma_fiche(''{}'')', 'refus');
+  perform pg_temp.essai('appel direct de ville_declaree', bob, 'select public.ville_declaree(''{"pays":"X","ville":"Y"}'')', 'refus');
+
   -- Valeurs piégées : le compte est créé, la fiche reste correcte.
   ins := gen_random_uuid();
   insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ins2@test.invalid',
