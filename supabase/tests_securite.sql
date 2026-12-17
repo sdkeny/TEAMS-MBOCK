@@ -36,7 +36,7 @@ do $$
 declare
   sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
   bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
-  fiche uuid; sortie uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
+  fiche uuid; sortie uuid; reunion uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
 begin
   update public.profils set role = 'membre' where role <> 'membre';
   delete from public.parametres where cle in ('validation_comptes', 'test');
@@ -54,12 +54,13 @@ begin
   insert into public.commentaires (membre_id, texte, auteur, auteur_id) values (fiche, 'x', 'Alice Test', ali) returning id into com;
   insert into public.prieres (texte, auteur, auteur_id) values ('x', 'Alice Test', ali);
   insert into public.retraites (titre, ajoute_par, ajoute_par_id) values ('x', 'Alice Test', ali);
+  insert into public.reunions (titre, debut_le, ajoute_par, ajoute_par_id) values ('x', now(), 'Alice Test', ali) returning id into reunion;
   insert into public.objectifs (nom) values ('x');
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
   -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
-  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','parametres'] loop
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
     perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
@@ -90,6 +91,27 @@ begin
   perform pg_temp.essai('membre supprime une fiche', ali, format('delete from public.membres where id = %L', fiche), 'rien');
   perform pg_temp.essai('auteur modifie sa sortie', ali, format('update public.sorties set contacts = 3 where id = %L', sortie), 'ok');
   perform pg_temp.essai('auteur supprime sa sortie', ali, format('delete from public.sorties where id = %L', sortie), 'ok');
+
+  -- Réunions visio : chacun les siennes ; la salle, aux seuls membres validés.
+  perform pg_temp.essai('membre crée une réunion', bob, 'insert into public.reunions (titre, debut_le, ajoute_par) values (''Réunion Bob'', now(), ''Alice Test'')', 'ok');
+  if not exists (select 1 from public.reunions where titre = 'Réunion Bob' and ajoute_par = 'Bob Test' and ajoute_par_id = bob) then raise exception 'ÉCHEC : réunion mal signée'; end if;
+  perform pg_temp.essai('compte en attente crée une réunion', att, 'insert into public.reunions (titre, debut_le, ajoute_par) values (''x'', now(), ''x'')', 'refus');
+  perform pg_temp.essai('modifier la réunion d''un autre', bob, format('update public.reunions set titre = ''pirate'' where id = %L', reunion), 'rien');
+  perform pg_temp.essai('supprimer la réunion d''un autre', bob, format('delete from public.reunions where id = %L', reunion), 'rien');
+  perform pg_temp.essai('auteur modifie sa réunion', ali, format('update public.reunions set duree = 90 where id = %L', reunion), 'ok');
+  delete from prive.livekit;
+  perform pg_temp.essai('visio pas encore branchée', ali, format('select public.rejoindre_visio(%L)', reunion), 'refus');
+  insert into prive.livekit (url, cle, secret) values ('wss://test.livekit.cloud', 'APItest', 'secret-de-test');
+  perform pg_temp.essai('membre rejoint la visio', bob, format('select public.rejoindre_visio(%L)', reunion), 'ok');
+  perform pg_temp.essai('compte en attente rejoint la visio', att, format('select public.rejoindre_visio(%L)', reunion), 'refus');
+  perform pg_temp.essai('visiteur rejoint la visio', null, format('select public.rejoindre_visio(%L)', reunion), 'refus');
+  perform pg_temp.essai('membre lit le secret LiveKit', ali, 'select * from prive.livekit', 'refus');
+  perform pg_temp.essai('admin lit le secret LiveKit', adm, 'select * from prive.livekit', 'refus');
+  update public.reunions set debut_le = now() + interval '1 day' where id = reunion;
+  perform pg_temp.essai('visio trop tôt', ali, format('select public.rejoindre_visio(%L)', reunion), 'refus');
+  update public.reunions set debut_le = now() - interval '1 day' where id = reunion;
+  perform pg_temp.essai('visio terminée', ali, format('select public.rejoindre_visio(%L)', reunion), 'refus');
+  perform pg_temp.essai('admin supprime une réunion', adm, format('delete from public.reunions where id = %L', reunion), 'ok');
 
   -- Réservé aux administrateurs.
   perform pg_temp.essai('membre ajoute des heures', ali, 'insert into public.priere_heures (heures, auteur) values (1, ''x'')', 'refus');

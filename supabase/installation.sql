@@ -121,6 +121,32 @@ create table if not exists public.retraites (
   cree_le        timestamptz not null default now()
 );
 
+-- Réunions visio, tenues dans le site (voir rejoindre_visio).
+create table if not exists public.reunions (
+  id             uuid primary key default gen_random_uuid(),
+  titre          text not null,
+  debut_le       timestamptz not null,
+  duree          integer not null default 60 check (duree between 5 and 1440),   -- minutes
+  note           text not null default '',
+  ajoute_par     text not null,
+  ajoute_par_id  uuid references auth.users on delete set null,
+  cree_le        timestamptz not null default now()
+);
+alter table public.reunions drop column if exists lien;      -- essai de la version 7 : lien vers Zoom, Meet…
+
+-- Accès au serveur vidéo LiveKit, rempli par visio.sql. Ce schéma n'est pas exposé
+-- par l'API et personne n'y a de droit : seule rejoindre_visio lit le secret.
+create schema if not exists prive;
+revoke all on schema prive from public, anon, authenticated;
+create table if not exists prive.livekit (
+  id      boolean primary key default true check (id),      -- une seule ligne
+  url     text not null,
+  cle     text not null,
+  secret  text not null
+);
+alter table prive.livekit enable row level security;
+revoke all on prive.livekit from public, anon, authenticated;
+
 -- Objectifs d'heures de prière (nommés, avec un nombre d'heures visé).
 create table if not exists public.objectifs (
   id          uuid primary key default gen_random_uuid(),
@@ -172,7 +198,10 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 6 $$;
+returns integer language sql stable set search_path = '' as $$ select 8 $$;
+
+create or replace function public.base64url(octets bytea)
+returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
 
 -- Retrouve la ville indiquée, ou l'ajoute avec son pays et sa position.
 create or replace function public.ville_declaree(infos jsonb)
@@ -361,7 +390,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','sorties','retraites'] loop
+  foreach t in array array['membres','sorties','retraites','reunions'] loop
     execute format('drop trigger if exists a_signer on public.%I', t);
     execute format('create trigger a_signer before insert or update on public.%I for each row execute function public.signer(''ajoute_par'')', t);
   end loop;
@@ -507,6 +536,29 @@ begin
 end;
 $$;
 
+-- Ouvre la salle de visio : vérifie le compte et l'horaire, puis signe un accès
+-- LiveKit (jeton JWT, HS256) valable 10 minutes, pour cette seule salle.
+create or replace function public.rejoindre_visio(reunion uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  r public.reunions; k prive.livekit; qui text; corps text;
+  maintenant bigint := extract(epoch from now())::bigint;
+begin
+  if not public.est_valide() then raise exception 'Compte non validé.'; end if;
+  select * into r from public.reunions x where x.id = reunion;
+  if not found then raise exception 'Cette réunion n''existe plus.'; end if;
+  if now() < r.debut_le - interval '15 minutes' then raise exception 'La salle ouvre 15 minutes avant le début.'; end if;
+  if now() > r.debut_le + make_interval(mins => r.duree + 60) then raise exception 'Cette réunion est terminée.'; end if;
+  select * into k from prive.livekit;
+  if not found then raise exception 'La visio n''est pas encore branchée : l''administrateur principal doit exécuter visio.sql dans Supabase.'; end if;
+  select nom into qui from public.profils where id = auth.uid();
+  corps := public.base64url(convert_to('{"alg":"HS256","typ":"JWT"}', 'UTF8')) || '.' || public.base64url(convert_to(jsonb_build_object(
+    'iss', k.cle, 'sub', auth.uid(), 'name', qui, 'nbf', maintenant - 60, 'exp', maintenant + 600,
+    'video', jsonb_build_object('room', r.id, 'roomJoin', true, 'canPublish', true, 'canSubscribe', true))::text, 'UTF8'));
+  return jsonb_build_object('url', k.url, 'jeton', corps || '.' || public.base64url(extensions.hmac(convert_to(corps, 'UTF8'), convert_to(k.secret, 'UTF8'), 'sha256')));
+end;
+$$;
+
 -- Restaure une sauvegarde JSON exportée depuis le site. Ajoute ce qui manque,
 -- ne modifie ni n'écrase rien d'existant. Tout passe, ou rien.
 create or replace function public.importer_sauvegarde(donnees jsonb)
@@ -518,7 +570,7 @@ begin
     raise exception 'Réservé aux administrateurs.';
   end if;
   perform set_config('mbock.import', 'oui', true);
-  foreach t in array array['villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures'] loop
+  foreach t in array array['villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','reunions'] loop
     if jsonb_typeof(donnees->t) is distinct from 'array' then continue; end if;
     for ligne in select * from jsonb_array_elements(donnees->t) loop
       foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id','compte_id'] loop
@@ -549,11 +601,11 @@ $$;
 grant usage on schema public to anon, authenticated;
 revoke all on
   public.profils, public.villes, public.membres, public.commentaires, public.prieres,
-  public.sorties, public.retraites, public.objectifs, public.priere_heures, public.parametres
+  public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres
   from anon, authenticated;
 grant select, insert, update, delete on
   public.villes, public.membres, public.commentaires, public.prieres,
-  public.sorties, public.retraites, public.objectifs, public.priere_heures, public.parametres
+  public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres
   to authenticated;
 grant select, update (nom, role) on public.profils to authenticated;
 
@@ -561,12 +613,13 @@ revoke all on function
   public.creer_profil(), public.creer_fiche_inscription(uuid, text, jsonb), public.ville_declaree(jsonb), public.completer_ma_fiche(jsonb), public.controler_role(), public.signer(), public.controler_consentement(),
   public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text),
+  public.rejoindre_visio(uuid), public.base64url(bytea)
   from public, anon, authenticated;
 grant execute on function
   public.est_valide(), public.est_admin(), public.est_super(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb), public.rejoindre_visio(uuid)
   to authenticated;
 grant execute on function public.version_base() to anon, authenticated;
 
@@ -577,7 +630,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
-                           'sorties','retraites','objectifs','priere_heures','parametres'] loop
+                           'sorties','retraites','reunions','objectifs','priere_heures','parametres'] loop
     execute format('alter table public.%I enable row level security', t);
     -- Tout compte validé peut lire toutes les tables.
     execute format('drop policy if exists %I on public.%I', t || '_lecture', t);
@@ -607,7 +660,7 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','commentaires','prieres','sorties','retraites'] loop
+  foreach t in array array['membres','commentaires','prieres','sorties','retraites','reunions'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
   end loop;
@@ -619,12 +672,15 @@ begin
 end;
 $$;
 
--- Sorties et retraites : corrigées par leur auteur ou un administrateur.
+-- Sorties, retraites et réunions : corrigées par leur auteur ou un administrateur.
 drop policy if exists sorties_maj on public.sorties;
 create policy sorties_maj on public.sorties for update to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 drop policy if exists retraites_maj on public.retraites;
 create policy retraites_maj on public.retraites for update to authenticated
+  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+drop policy if exists reunions_maj on public.reunions;
+create policy reunions_maj on public.reunions for update to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 
 -- Suppression : l'auteur ou un administrateur (fiches : administrateurs seulement).
@@ -641,6 +697,9 @@ create policy sorties_suppr on public.sorties for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 drop policy if exists retraites_suppr on public.retraites;
 create policy retraites_suppr on public.retraites for delete to authenticated
+  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+drop policy if exists reunions_suppr on public.reunions;
+create policy reunions_suppr on public.reunions for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 
 -- Objectifs, heures de prière et paramètres : écriture réservée aux administrateurs.
@@ -661,7 +720,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
-                           'sorties','retraites','objectifs','priere_heures','parametres'] loop
+                           'sorties','retraites','reunions','objectifs','priere_heures','parametres'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception

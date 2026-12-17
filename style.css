@@ -436,6 +436,7 @@ thead th { color: var(--muted); }
 .stat b { display: block; font-size: 17px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 13px; color: var(--muted); }
 .note-txt { flex: 0 0 100%; color: var(--ink-2); font-size: 14.5px; white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 74px; }
+.ouverture { font-size: 13.5px; color: var(--muted); }
 .titre-liste { font-size: 20px; margin: 26px 0 12px; }
 .retraite .top { position: static; border: 0; background: none; display: flex; gap: 18px; align-items: center; }
 .retraite > p, .retraite > .stats, .retraite > .photos, .foot { margin: 12px 0 0 74px; }
@@ -466,6 +467,11 @@ thead th { color: var(--muted); }
 .texte b { color: var(--ink); }
 .texte h3 { margin-top: 22px; }
 .message-type { padding: 14px 16px; background: var(--surface-2); border-radius: var(--r); }
+.ville-rech { position: relative; min-width: 0; }
+.ville-rech ul { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; width: max(100%, 250px); max-height: 264px; overflow-y: auto; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--ombre); }
+.ville-rech li { padding: 9px 11px; border-radius: 7px; cursor: pointer; overflow-wrap: anywhere; }
+.ville-rech li:hover, .ville-rech li[aria-selected="true"] { background: var(--brand-soft); color: var(--brand-deep); }
+.ville-rech li.info { cursor: default; background: none; color: var(--muted); font-size: 13.5px; }
 .tel-duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .form-grid.trois { grid-template-columns: repeat(3, 1fr); align-items: end; }
@@ -537,7 +543,7 @@ thead th { color: var(--muted); }
   .presence-dot { margin: 0; }
   .presence-pop { left: auto; right: 12px; bottom: auto; top: 64px; }
   .mainnav { position: fixed; inset: auto 0 0; z-index: 45; display: flex; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
-  .navlink { flex: 1 1 0; width: auto; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; border-radius: 0; font-size: 11px; letter-spacing: -.01em; text-align: center; color: var(--ink-2); }
+  .navlink { flex: 1 1 auto; width: auto; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 2px 7px; border-radius: 0; font-size: 11px; letter-spacing: -.01em; text-align: center; color: var(--ink-2); }
   .navlink .ico { width: 22px; height: 22px; }
   .navlink:hover { color: var(--ink); background: none; }
   .navlink[aria-current], .navlink[aria-current] .ico { background: none; color: var(--brand); }
@@ -568,6 +574,8 @@ thead th { color: var(--muted); }
   .sortie { gap: 12px 14px; }
   .sortie .stats { order: 4; flex-basis: 100%; padding-left: 70px; }
   .note-txt { order: 5; padding-left: 70px; }
+  .ouverture { order: 6; flex: 1 0 100%; padding-left: 70px; }
+  .reunion > .btn { order: 6; flex: 1 0 100%; min-height: 44px; }
   .retraite .top { gap: 14px; }
   .retraite > p, .retraite > .stats, .retraite > .photos, .foot { margin-left: 0; }
   .lock { padding: 16px; }
@@ -584,10 +592,59 @@ thead th { color: var(--muted); }
 }
 @media (max-width: 480px) {
   .form-grid:not(.trois):not(.quatre) { grid-template-columns: minmax(0, 1fr); }
-  .form-grid.trois .inp > span { min-height: 38px; display: flex; align-items: flex-end; }
+  .form-grid.quand { grid-template-columns: 1fr 1fr; }
+  .form-grid.quand .inp:first-child { grid-column: 1 / -1; }
+  .form-grid.trois:not(.quand) .inp > span { min-height: 38px; display: flex; align-items: flex-end; }
 }
 @media print {
   #top, .onglets, .filters, .btn, .pied, #toasts, form { display: none !important; }
   .wrap { margin: 0; }
 }
 #cartePays { min-width: 178px; }
+
+/* ---------- Salle de visio : toujours sombre, plein écran ---------- */
+.visio { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #081a1f; color: #eaf3f4; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.visio-tete { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+.visio-tete h2 { font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visio-tete span { flex: none; font-size: 13.5px; color: #a9bfc3; margin-right: auto; }
+.visio .btn:not(.primary) { background: #19464f; border-color: #3d6670; color: #fff; }
+.visio .btn.ghost { background: none; border-color: transparent; }
+.visio .err { color: #f7aeae; }
+.visio-entree { margin: auto; display: grid; gap: 10px; width: min(360px, calc(100% - 40px)); text-align: center; }
+.visio-entree p { margin-bottom: 8px; color: #c5dadd; }
+.visio-entree .btn { min-height: 46px; }
+.visio-grille { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px; display: grid; gap: 10px; grid-template-columns: repeat(var(--col, 1), minmax(0, 1fr)); grid-auto-rows: minmax(130px, 1fr); }
+.tuile { position: relative; overflow: hidden; border-radius: var(--R); background: #12323a; border: 2px solid transparent; min-height: 0; }
+.tuile.parle { border-color: var(--safran); }
+.tuile-vue { position: absolute; inset: 0; display: grid; place-items: center; }
+.tuile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tuile video.miroir { transform: scaleX(-1); }
+.tuile.ecran { background: #000; }
+.tuile.ecran video { object-fit: contain; }
+.tuile-nom { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); display: flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; background: rgba(5, 18, 22, .78); font-size: 13px; }
+.tuile-nom span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuile-nom .ico { width: 14px; height: 14px; color: #f7aeae; }
+.invisible { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+/* Écran partagé en grand, les visages dans une bande en dessous. */
+.visio-grille.partage { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 190px; grid-template-rows: minmax(0, 1fr) 120px; grid-auto-rows: auto; overflow: auto hidden; }
+.partage .tuile { grid-row: 2; }
+.partage .tuile.ecran { grid-row: 1; grid-column: 1 / span 1; position: sticky; left: 0; width: calc(100vw - 28px); }
+.partage .tuile.ecran ~ .tuile.ecran { display: none; }
+.visio-barre { display: flex; justify-content: center; gap: 10px; padding: 12px; }
+.visio-barre button { display: grid; justify-items: center; gap: 3px; min-width: 74px; padding: 9px 10px 7px; border: 0; border-radius: var(--R); background: #19464f; color: #fff; font-size: 12px; font-weight: 550; }
+.visio-barre button:hover { background: #235964; }
+.visio-barre button:disabled { opacity: .55; }
+.visio-barre .ico { width: 22px; height: 22px; }
+.visio-barre .coupe { background: #fff; color: #10242a; }
+.visio-barre .coupe:hover { background: #dfe9ea; }
+.visio-barre .actif { background: var(--safran); color: #0d3038; }
+.visio-barre .quitter, .visio-barre .quitter:hover { background: #b42d2d; }
+.visio :focus-visible { outline-color: var(--safran); }
+#visio:not([hidden]) ~ #toasts { bottom: 96px; }
+@media (max-width: 760px) {
+  .visio-grille { grid-template-columns: repeat(var(--col-tel, 1), minmax(0, 1fr)); padding: 2px 8px; gap: 8px; }
+  .visio-grille.partage { grid-auto-columns: 130px; }
+  .partage .tuile.ecran { width: calc(100vw - 16px); }
+  .visio-barre { gap: 8px; padding: 10px 8px; }
+  .visio-barre button { flex: 1; min-width: 0; max-width: 96px; }
+}

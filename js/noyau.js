@@ -7,7 +7,7 @@
    Les droits sont contrôlés par la base (supabase/installation.sql) ;
    ce que le site masque n'est qu'une question de confort.
 
-   Ordre de chargement : noyau.js, pages.js, compte.js.
+   Ordre de chargement : noyau.js, pages.js, visio.js, compte.js.
    ======================================================================= */
 
 const CONFIG = {
@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 6;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 8;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -27,8 +27,8 @@ const STATUTS = [
   { nom: "Nouveau",        couleur: "var(--st-nouveau)" },
   { nom: "À relancer",     couleur: "var(--st-relancer)" }
 ];
-const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", evangelisation: "Évangélisation", retraites: "Retraites" };
-const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs"];
+const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", evangelisation: "Évangélisation", retraites: "Retraites", reunions: "Réunions" };
+const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
 /* ======================= Outils ======================= */
@@ -168,6 +168,7 @@ let ficheOuverte = null;        // id de la personne affichée dans le tiroir
 let enLigne = [];
 let liaison = "wait";
 let baseAJour = true;
+const tablesAbsentes = new Set();  // base pas encore mise à jour : le reste du site fonctionne quand même
 let comptes = [];               // liste_comptes(), administrateurs seulement
 const filtres = { q: "", pays: "", ville: "", statut: "" };
 
@@ -200,7 +201,9 @@ async function charger(table) {
   const PAGE = 1000, lignes = [];
   for (let debut = 0; ; debut += PAGE) {
     const r = await avecDelai(sb.from(table).select("*").order(cleDe(table)).range(debut, debut + PAGE - 1), "Chargement des données");
+    if (r.error && !baseAJour && /PGRST205|42P01/.test(r.error.code)) { tablesAbsentes.add(table); break; }
     if (r.error) throw r.error;
+    tablesAbsentes.delete(table);
     lignes.push(...r.data);
     if (r.data.length < PAGE) break;
   }
@@ -279,7 +282,9 @@ function majFond() {
   const ouverte = couche(), question = !$("#mQuestion").hidden;
   $("#scrim").hidden = !ouverte;
   $("#scrim").classList.toggle("haut", question);
-  FOND.forEach(x => { $(x).inert = !!ouverte; });
+  const enVisio = !$("#visio").hidden;
+  $("#visio").inert = !!ouverte;
+  FOND.forEach(x => { $(x).inert = !!ouverte || enVisio; });
   $("#drawer").inert = ouverte !== $("#drawer");
   $$(".modal").forEach(m => { m.inert = question && m.id !== "mQuestion"; });
 }
@@ -386,29 +391,77 @@ const villeConnue = (nom, pays) => MONDE.villes.find(x => x[1] === pays && norm(
 /* Pays, ville et téléphone déclarés par la personne elle-même (inscription, « Mes informations »).
    La ville vient de la liste : elle est donc toujours placée sur la carte. */
 const ZERO_LOCAL = new Set("33 590 596 594 262 32 41 49 44 31 43 46 353 212 213 61 243 234 233 254 27 90 81 40 972 20 255 256 94 84".split(" "));   // 06… devient +33 6…
+/* « st etienne » trouve Saint-Étienne : ni accents, ni tirets, ni abréviations. */
+const cleVille = v => norm((v || "").replace(/['’]/g, " ")).replace(/\bst\b/g, "saint").replace(/\bste\b/g, "sainte");
 async function remplirVillesDe(f, choix = "") {
-  const pays = f.pays.value, sel = f.ville;
-  if (!villesPretes) { options(sel, [["Chargement…", ""]]); sel._sig = null; }
+  const pays = f.pays.value;
+  f.ville.value = choix;
+  f._villes = null;
   await chargerVilles();
   if (f.pays.value !== pays) return;                             // pays changé entre-temps
-  const grandes = MONDE.villes.slice(0, MONDE.principales).filter(v => v[1] === pays).map(v => v[0]).sort(alpha);
-  const toutes = MONDE.villes.filter(v => v[1] === pays).map(v => v[0]).sort(alpha);
-  if (!toutes.length) toutes.push(pays);                         // territoire sans ville répertoriée
-  if (choix && !toutes.includes(choix)) toutes.unshift(choix);
-  const groupe = (titre, noms) => { const g = h("optgroup", { label: titre }); g.append(...noms.map(n => new Option(n, n))); return g; };
-  sel._sig = null;
-  sel.replaceChildren(new Option("Choisir…", ""), ...(toutes.length > 40 && grandes.length ? [groupe("Principales villes", grandes), groupe("Toutes les villes, de A à Z", toutes)] : toutes.map(n => new Option(n, n))));
-  sel.value = choix;
+  const noms = MONDE.villes.filter(v => v[1] === pays).map(v => v[0]);                // les plus grandes d'abord
+  if (!noms.length) noms.push(pays);                             // territoire sans ville répertoriée
+  if (choix && !noms.includes(choix)) noms.push(choix);
+  f._villes = [...new Set(noms)].map(nom => ({ nom, cle: cleVille(nom) }));
+  if (document.activeElement === f.ville) f.ville.dispatchEvent(new Event("chercher"));
   const ind = MONDE.indicatifs;
   if (!ind) return;
   options(f.indicatif, Object.keys(ind).map(p => [`+${ind[p]} ${p}`, p]));
   if (ind[pays]) f.indicatif.value = pays;
+}
+/* Commence par, puis un mot commence par, puis contient. */
+function chercherVilles(liste, texte, max = 8) {
+  const q = cleVille(texte);
+  if (!q) return liste.slice(0, max);
+  const rang = v => v.cle === q ? 0 : v.cle.startsWith(q) ? 1 : v.cle.includes(" " + q) ? 2 : v.cle.includes(q) ? 3 : 4;
+  return liste.map(v => [rang(v), v]).filter(x => x[0] < 4).sort((a, b) => a[0] - b[0]).slice(0, max).map(x => x[1]);
+}
+const villeExacte = f => f._villes?.find(v => v.cle === cleVille(f.ville.value));
+/* Champ « Ville » : on écrit, la liste se filtre à chaque lettre. */
+function lierRechercheVille(f) {
+  const champ = f.ville, liste = $("[role=listbox]", champ.closest(".ville-rech"));
+  let actif = -1;
+  const fermer = () => { liste.hidden = true; actif = -1; champ.setAttribute("aria-expanded", "false"); champ.removeAttribute("aria-activedescendant"); };
+  const choisir = nom => { champ.value = nom; f.dataset.modifie = "1"; fermer(); };
+  const viser = i => {
+    const o = $$("[role=option]", liste);
+    if (!o.length) return;
+    actif = (i + o.length) % o.length;
+    o.forEach((n, k) => n.setAttribute("aria-selected", k === actif));
+    o[actif].scrollIntoView({ block: "nearest" });
+    champ.setAttribute("aria-activedescendant", o[actif].id);
+  };
+  const montrer = () => {
+    fermer();
+    const trouvees = f._villes && chercherVilles(f._villes, champ.value);
+    liste.replaceChildren(...(!trouvees ? [h("li", { class: "info" }, "Chargement des villes…")]
+      : trouvees.length ? trouvees.map((v, i) => h("li", { id: `${liste.id}-${i}`, role: "option", "aria-selected": "false", onclick: () => choisir(v.nom) }, v.nom))
+      : [h("li", { class: "info" }, "Aucune ville trouvée. Vérifiez le pays, ou choisissez la ville la plus proche.")]));
+    liste.hidden = false;
+    liste.scrollTop = 0;
+    champ.setAttribute("aria-expanded", "true");
+  };
+  liste.addEventListener("mousedown", e => e.preventDefault());                       // garde le curseur dans le champ
+  champ.addEventListener("input", montrer);
+  champ.addEventListener("chercher", montrer);
+  champ.addEventListener("click", () => { if (liste.hidden) montrer(); });
+  champ.addEventListener("focus", () => { if (!villeExacte(f)) montrer(); });
+  champ.addEventListener("blur", () => { fermer(); const v = villeExacte(f); if (v) champ.value = v.nom; });
+  champ.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (liste.hidden) montrer(); viser(e.key === "ArrowDown" ? actif + 1 : actif < 0 ? -1 : actif - 1); }
+    else if (e.key === "Enter" && !liste.hidden) {
+      const o = $$("[role=option]", liste)[Math.max(actif, 0)];
+      if (o) { e.preventDefault(); choisir(o.textContent); }
+    }
+    else if (e.key === "Escape" && !liste.hidden) { e.preventDefault(); e.stopPropagation(); fermer(); }
+  });
 }
 function lierPaysVille(f) {
   options(f.pays, MONDE.pays.map(p => [p[0], p[0]]));
   $$("option", f.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
   f.pays.value = "France";
   f.pays.addEventListener("change", () => remplirVillesDe(f));
+  lierRechercheVille(f);
 }
 /* Sépare « +33 6 12… » en indicatif et numéro, pour préremplir le formulaire. */
 function separerTel(f, tel) {
@@ -424,8 +477,8 @@ async function infosDeclarees(f) {
   await chargerVilles();
   const ind = MONDE.indicatifs;
   if (!ind) return { erreur: "Les listes n'ont pas pu être chargées. Vérifiez votre connexion Internet, puis rechargez la page." };
-  const pays = f.pays.value, ville = f.ville.value;
-  if (!ville) return { erreur: "Choisissez votre ville." };
+  const pays = f.pays.value, ville = villeExacte(f)?.nom;
+  if (!ville) return { erreur: f.ville.value.trim() ? `« ${f.ville.value.trim()} » n'est pas dans la liste (${pays}). Choisissez une ville proposée, ou la plus proche.` : "Indiquez votre ville." };
   const b = MONDE.pays.find(p => p[0] === pays)[1], e = ETAT.villes.find(x => x.pays === pays && x.nom === ville);
   const v = villeConnue(ville, pays) || (e ? [e.nom, pays, e.lat, e.lon] : [ville, pays, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2]);
   /* Un numéro tapé avec son + ou son 00 garde son propre indicatif. */
@@ -495,7 +548,7 @@ $(".evitement").addEventListener("click", e => { e.preventDefault(); $("#contenu
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-goto]"); if (g) allerVers(g.dataset.goto);
   const a = e.target.closest("[data-action]"); if (!a) return;
-  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null),
+  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null), "add-reunion": () => ouvrirReunion(null),
      "data": ouvrirDonnees, "rgpd": () => ouvrirModal("mRgpd") })[a.dataset.action]?.();
 });
 $("#btnTheme").addEventListener("click", () => {

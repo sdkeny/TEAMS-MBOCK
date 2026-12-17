@@ -1,6 +1,6 @@
 "use strict";
 /* =======================================================================
-   TEAMS MBOCK — les cinq pages et la fiche d'une personne
+   TEAMS MBOCK — les six pages et la fiche d'une personne
    ======================================================================= */
 
 /* ======================= Indicateurs ======================= */
@@ -58,11 +58,14 @@ function afficherAccueil() {
     return h("div", { class: "pray-line" }, h("div", { class: "body" }, h("div", { class: "txt" }, p.texte), h("div", { class: "pl-who" }, m ? `${nomComplet(m)}, ${m.ville}` : "Toute l'équipe")));
   }), "Aucun sujet de prière en cours.");
   const evenement = (iso, titre, detail, avenir) => h("div", { class: "evt" + (avenir ? " avenir" : "") }, boiteDate(iso), h("div", { class: "body" }, h("b", null, titre), h("div", { class: "pl-who" }, detail)));
-  const prochaines = retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).sort((a, b) => jour(a.date_debut).localeCompare(jour(b.date_debut))).slice(0, 2);
+  const prochaines = [
+    ...retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).map(r => [r.date_debut, r.titre, ["Retraite", r.lieu].filter(Boolean).join(" · ")]),
+    ...ETAT.reunions.filter(r => etatReunion(r) !== "passee").map(r => [r.debut_le, r.titre, ["Réunion visio · ", etatReunion(r) === "encours" ? "en cours" : fmtHeure(r.debut_le), visioOuverte(r) && [" · ", boutonVisio(r, "lien")]]])
+  ].sort((a, b) => dateObj(a[0]) - dateObj(b[0])).slice(0, 3);
   remplir("#accAgenda", [
-    ...prochaines.map(r => evenement(r.date_debut, r.titre, ["Retraite", r.lieu].filter(Boolean).join(" · "), true)),
+    ...prochaines.map(p => evenement(...p, true)),
     ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, `Sortie à ${x.ville}`, `${pluriel(entier(x.contacts), "rencontre")} · ${pluriel(entier(x.decisions), "décision")}`))
-  ], "Ni retraite à venir ni sortie enregistrée.");
+  ], "Ni réunion ni retraite à venir, ni sortie enregistrée.");
 
   /* Photos choisies dans config.js, sinon les plus récentes des retraites. */
   const photos = (CONFIG.photos.length ? CONFIG.photos : ETAT.retraites.slice().sort(recent("date_debut"))
@@ -804,4 +807,71 @@ $("#retraiteForm").addEventListener("submit", async e => {
   f.reset();
   fermerTout();
   toast(r ? "Retraite mise à jour." : "Retraite enregistrée.");
+});
+
+/* ======================= Réunions visio ======================= */
+/* La salle elle-même est dans visio.js. */
+const DUREES = [30, 45, 60, 90, 120, 180, 240, 480];
+const fmtDuree = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+const finReunion = r => new Date(r.debut_le).getTime() + r.duree * 60000;
+const etatReunion = r => Date.now() >= finReunion(r) ? "passee" : Date.now() >= new Date(r.debut_le) ? "encours" : "avenir";
+
+/* Mêmes horaires que la fonction rejoindre_visio de la base, qui a le dernier mot. */
+const visioOuverte = r => Date.now() >= new Date(r.debut_le) - 15 * 60000 && Date.now() < finReunion(r) + 60 * 60000;
+const boutonVisio = (r, classe) => visioOuverte(r) && h("button", { class: classe, type: "button", "aria-label": `Rejoindre la réunion ${r.titre}`, onclick: () => ouvrirVisio(r) }, "Rejoindre");
+
+let etatsAffiches = "";
+const etatsReunions = () => ETAT.reunions.map(r => r.id + etatReunion(r) + visioOuverte(r)).join();
+function afficherReunions() {
+  etatsAffiches = etatsReunions();
+  const debut = r => new Date(r.debut_le), passees = ETAT.reunions.filter(r => etatReunion(r) === "passee").sort((a, b) => debut(b) - debut(a));
+  const avenir = ETAT.reunions.filter(r => etatReunion(r) !== "passee").sort((a, b) => debut(a) - debut(b));
+  $("#reunionAvenir").replaceChildren(...(avenir.length ? avenir.map(carteReunion) : [vide("Aucune réunion prévue pour l'instant.", btnAjouter("Planifier une réunion", "add-reunion"))]));
+  $("#reunionsPassees").hidden = !passees.length;
+  $("#reunionPasse").replaceChildren(...passees.map(carteReunion));
+}
+/* « En cours » et « Passées » changent avec l'heure, sans qu'aucune donnée n'arrive. */
+setInterval(() => { if (moi?.valide && etatsReunions() !== etatsAffiches) { afficherReunions(); afficherAccueil(); } }, 20000);
+
+function carteReunion(r) {
+  const etat = etatReunion(r), d = dateObj(r.debut_le);
+  return h("article", { class: "sortie reunion" + (etat === "passee" ? "" : " avenir") }, boiteDate(r.debut_le),
+    h("div", { class: "main" }, etat === "encours" ? h("span", { class: "pill" }, "En cours") : null, h("h3", null, r.titre),
+      h("div", { class: "lieu" }, [`${d.toLocaleDateString("fr-FR", { weekday: "long" })} à ${fmtHeure(r.debut_le)}`, fmtDuree(r.duree), `organisée par ${r.ajoute_par}`].join(" · "))),
+    visioOuverte(r) ? boutonVisio(r, "btn primary") : etat === "avenir" ? h("span", { class: "ouverture" }, "Ouvre 15 min avant") : null,
+    peutCorriger(r.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette réunion", () => ouvrirReunion(r)), btnIcone("supprimer", "Supprimer cette réunion", async () => {
+      if (await confirmer(`Supprimer « ${r.titre} » ?`, "Elle disparaîtra pour toute l'équipe.")) ecrire(null, () => sb.from("reunions").delete().eq("id", r.id), ["reunions"]);
+    })) : null,
+    r.note ? h("p", { class: "note-txt" }, r.note) : null);
+}
+
+let reunionEditee = null;
+function ouvrirReunion(r) {
+  const f = $("#reunionForm"), d = r && new Date(r.debut_le);
+  f.reset();
+  reunionEditee = r?.id || null;
+  $("#mReunionT").textContent = r ? "Modifier la réunion" : "Nouvelle réunion";
+  options(f.duree, [...new Set([...DUREES, r?.duree || 60])].sort((a, b) => a - b).map(m => [fmtDuree(m), String(m)]), String(r?.duree || 60));
+  f.date.value = r ? isoJour(d) : aujourdhui();
+  if (r) { f.heure.value = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; ["titre", "note"].forEach(k => { f[k].value = r[k] || ""; }); }
+  $(".err", f).textContent = "";
+  ouvrirModal("mReunion");
+}
+$("#btnVisioDirecte").addEventListener("click", async e => {
+  const res = await ecrire(e.currentTarget, () => sb.from("reunions").insert({ titre: `Réunion de ${moi.nom.split(" ")[0]}`, debut_le: new Date().toISOString(), duree: 60, note: "", ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["reunions"]);
+  if (res?.data) ouvrirVisio(res.data);
+});
+$("#reunionForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), id = reunionEditee, debut = new Date(`${g("date")}T${g("heure")}`);
+  err.textContent = "";
+  if (!g("titre")) { err.textContent = "Indiquez un titre."; return; }
+  if (isNaN(debut)) { err.textContent = "Vérifiez la date et l'heure."; return; }
+  const ligne = { titre: g("titre"), debut_le: debut.toISOString(), duree: Number(f.duree.value), note: g("note") };
+  if (!id && etatReunion(ligne) === "passee") { err.textContent = "Cette date est déjà passée."; return; }
+  if (!await ecrire(e.submitter, () => id ? sb.from("reunions").update(ligne).eq("id", id)
+    : sb.from("reunions").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["reunions"], err)) return;
+  f.reset();
+  fermerTout();
+  toast(id ? "Réunion mise à jour." : "Réunion enregistrée.");
 });

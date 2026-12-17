@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Seuls nos fichiers, la bibliothèque supabase-js et le projet Supabase sont autorisés. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/; style-src 'self'; font-src 'self'; img-src 'self' blob: data: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'">
+<!-- Seuls nos fichiers, les bibliothèques supabase-js et livekit-client, le projet Supabase et le serveur vidéo LiveKit sont autorisés. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/ https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/; style-src 'self'; font-src 'self'; img-src 'self' blob: data: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co https://*.livekit.cloud wss://*.livekit.cloud; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>TEAMS MBOCK — Suivi de l'équipe</title>
 <meta name="description" content="Espace de suivi de l'équipe Mbock : membres, prière, sorties d'évangélisation et retraites. Accès réservé à l'équipe.">
@@ -23,6 +23,11 @@
   <symbol id="i-prier" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></symbol>
   <symbol id="i-evangelisation" viewBox="0 0 24 24"><path d="M5 4v17"/><path d="M5 5h12l-2 3.5L17 12H5"/></symbol>
   <symbol id="i-retraites" viewBox="0 0 24 24"><path d="m3 20 9-15 9 15z"/><path d="m9 20 3-5 3 5"/></symbol>
+  <symbol id="i-reunions" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></symbol>
+  <symbol id="i-reunions-off" viewBox="0 0 24 24"><path d="M10 6h2.5A2.5 2.5 0 0 1 15 8.5v2L21 7v10l-2.500-1.500M15 15.500a2.500 2.500 0 0 1-2.500 2.500h-7A2.500 2.500 0 0 1 3 15.500v-7A2.500 2.500 0 0 1 5 6M3 3l18 18"/></symbol>
+  <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-micro-off" viewBox="0 0 24 24"><path d="M15 10V6a3 3 0 0 0-5.700-1.300M9 9v2a3 3 0 0 0 4.500 2.600M5.500 11a6.500 6.500 0 0 0 10.500 5.100M18.500 11a6.500 6.500 0 0 1-.6 2.700M12 17.500V21M3 3l18 18"/></symbol>
+  <symbol id="i-ecran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8.5 21h7M12 13.500v-6M9.500 10 12 7.500l2.500 2.500"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-moins" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-cadrer" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
@@ -106,7 +111,8 @@
       <label class="inp"><span>Prénom et nom</span><input name="nom" autocomplete="name" maxlength="80" required></label>
       <div class="duo">
         <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
-        <label class="inp"><span>Ville</span><select name="ville" autocomplete="off" required></select></label>
+        <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez votre ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees1"></label>
+            <ul id="villesTrouvees1" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       </div>
       <p class="consigne">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <div class="inp"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
@@ -149,6 +155,7 @@
       <button class="navlink" type="button" data-view="prier"><svg class="ico"><use href="#i-prier"/></svg><span>Prier</span></button>
       <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Évangélisation</span></button>
       <button class="navlink" type="button" data-view="retraites"><svg class="ico"><use href="#i-retraites"/></svg><span>Retraites</span></button>
+      <button class="navlink" type="button" data-view="reunions"><svg class="ico"><use href="#i-reunions"/></svg><span>Réunions</span></button>
     </nav>
     <div class="presence" id="presence">
       <button class="presence-btn" id="presenceBtn" type="button" aria-expanded="false" aria-controls="presencePop">
@@ -357,11 +364,46 @@
     <section><h2 class="titre-liste">Passées</h2><div id="retraitePasse"></div></section>
   </section>
 
+  <!-- ======================= RÉUNIONS ======================= -->
+  <section class="view" data-page="reunions" hidden>
+    <div class="view-head">
+      <div class="grow"><h1>Réunions</h1><p>En visio, directement ici. Heures de chez vous.</p></div>
+      <div class="btn-ligne">
+        <button class="btn primary" type="button" id="btnVisioDirecte"><svg class="ico"><use href="#i-reunions"/></svg>Démarrer maintenant</button>
+        <button class="btn" type="button" data-action="add-reunion"><svg class="ico"><use href="#i-plus"/></svg>Planifier</button>
+      </div>
+    </div>
+    <section><h2 class="titre-liste">À venir</h2><div id="reunionAvenir"></div></section>
+    <section id="reunionsPassees" hidden><h2 class="titre-liste">Passées</h2><div id="reunionPasse"></div></section>
+  </section>
+
   <footer class="pied">
     <span>TEAMS MBOCK · espace réservé à l'équipe</span>
     <button class="lien" type="button" data-action="rgpd">Données personnelles</button>
   </footer>
 </main>
+
+<!-- ======================= Salle de visio ======================= -->
+<section class="visio" id="visio" role="dialog" aria-modal="true" aria-labelledby="visioTitre" hidden>
+  <header class="visio-tete"><h2 id="visioTitre"></h2><span id="visioEtat" role="status"></span>
+    <button class="btn sm" type="button" id="visioSon" hidden>Activer le son</button></header>
+  <div class="visio-entree" id="visioEntree">
+    <p>Comment voulez-vous rejoindre la réunion ? Vous pourrez changer à tout moment.</p>
+    <button class="btn primary" type="button" data-entree="camera"><svg class="ico"><use href="#i-reunions"/></svg>Avec caméra et micro</button>
+    <button class="btn" type="button" data-entree="micro"><svg class="ico"><use href="#i-micro"/></svg>Avec le micro seulement</button>
+    <button class="btn" type="button" data-entree="ecoute"><svg class="ico"><use href="#i-micro-off"/></svg>Écouter sans parler</button>
+    <button class="btn ghost" type="button" id="visioAnnuler">Annuler</button>
+    <div class="err" id="visioErr" role="alert"></div>
+  </div>
+  <div class="visio-grille" id="visioGrille" hidden></div>
+  <div class="visio-barre" id="visioBarre" role="group" aria-label="Commandes de la réunion" hidden>
+    <button type="button" id="visioMicro"></button>
+    <button type="button" id="visioCamera"></button>
+    <button type="button" id="visioEcran"><svg class="ico"><use href="#i-ecran"/></svg><span>Écran</span></button>
+    <button type="button" class="quitter" id="visioQuitter" aria-label="Quitter la réunion"><svg class="ico"><use href="#i-fermer"/></svg><span>Quitter</span></button>
+  </div>
+  <div id="visioSons" hidden></div>
+</section>
 
 <datalist id="dlNoms"></datalist>
 <datalist id="dlPays"></datalist>
@@ -469,6 +511,27 @@
   </form>
 </div>
 
+<!-- ======================= Réunion visio ======================= -->
+<div class="modal" id="mReunion" role="dialog" aria-modal="true" aria-labelledby="mReunionT" hidden>
+  <h2 id="mReunionT">Nouvelle réunion</h2>
+  <form id="reunionForm">
+    <div class="form-grid">
+      <label class="inp full"><span>Titre</span><input name="titre" required maxlength="120" autocomplete="off" placeholder="ex. Prière du mardi"></label>
+      <div class="form-grid trois quand full">
+        <label class="inp"><span>Date</span><input name="date" type="date" required></label>
+        <label class="inp"><span>Heure (chez vous)</span><input name="heure" type="time" required></label>
+        <label class="inp"><span>Durée</span><select name="duree"></select></label>
+      </div>
+      <label class="inp full"><span>Ordre du jour (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
 <!-- ======================= Compte & données ======================= -->
 <div class="modal large" id="mData" role="dialog" aria-modal="true" aria-labelledby="mDataT" hidden>
   <div class="modal-tete"><h2 id="mDataT">Compte et données</h2>
@@ -523,7 +586,8 @@
   <form id="infosForm">
     <div class="form-grid">
       <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
-      <label class="inp"><span>Ville</span><select name="ville" autocomplete="off" required></select></label>
+      <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez votre ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees2"></label>
+            <ul id="villesTrouvees2" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <p class="consigne full">Tous les champs sont obligatoires. Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <label class="inp full"><span>Votre statut dans l'équipe</span><select name="statut" required>
         <option value="">Choisir…</option><option value="Nouveau">Nouveau</option><option value="En intégration">En intégration</option><option value="Membre">Membre de l'équipe</option></select></label>
@@ -567,7 +631,8 @@
   <p><b>Qui y accède.</b> Uniquement les membres de l'équipe dont le compte a été validé. Les administrateurs seuls peuvent exporter les données.</p>
   <p><b>Combien de temps.</b> Les fiches sans activité depuis 24 mois sont signalées aux administrateurs pour être supprimées.</p>
   <p><b>Où.</b> La base est hébergée par Supabase et le site par GitHub, tous deux liés par leurs conditions de traitement des données.
-    Le site n'utilise ni publicité ni mesure d'audience ; votre navigateur conserve seulement votre session et votre choix de thème.</p>
+    Le site n'utilise ni publicité ni mesure d'audience ; votre navigateur conserve seulement votre session et votre choix de thème.
+    Pendant une réunion visio, votre nom, votre voix et votre image passent par LiveKit, un prestataire vidéo. Le site n'enregistre pas les réunions.</p>
   <p><b>Vos droits.</b> Vous pouvez demander à consulter, corriger ou effacer vos données, ou retirer votre accord à tout moment.
     <span class="rgpd-contact"></span> La réponse intervient sous un mois. Vous pouvez aussi saisir la CNIL (cnil.fr).</p>
   <h3>Message à remettre à une personne rencontrée</h3>
@@ -594,6 +659,7 @@
 <script src="monde.js"></script>
 <script src="js/noyau.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/visio.js"></script>
 <script src="js/compte.js"></script>
 </body>
 </html>

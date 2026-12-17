@@ -78,6 +78,16 @@ Copiez aussi `.github/workflows/keepalive.yml`, la tâche qui garde la base acti
 (si vous changez de projet Supabase, mettez-y les deux valeurs de `config.js`). Sans elle, Supabase met en pause un projet
 gratuit après environ 7 jours sans activité.
 
+## 7. Brancher la visio (LiveKit)
+
+1. Créez un compte gratuit sur <https://cloud.livekit.io>, puis un projet.
+2. Dans **Settings ▸ API keys**, créez une clé et notez l'URL (`wss://….livekit.cloud`), la clé et le secret.
+3. Dans Supabase, **SQL Editor ▸ New query** : collez `supabase/visio.sql`, remplacez-y les trois valeurs, puis **Run**.
+
+> Remplacez ces valeurs **dans Supabase seulement**, jamais dans le fichier du dépôt, qui est public.
+
+L'offre gratuite comprend un nombre limité de minutes par mois : 10 personnes pendant une heure en consomment 600.
+
 ## En cas de souci
 
 | Message sur le site | Que faire |
@@ -86,4 +96,5 @@ gratuit après environ 7 jours sans activité.
 | « Service momentanément indisponible » | Le projet est en pause : **Restore project** sur le tableau de bord Supabase. |
 | « E-mail ou mot de passe incorrect » | Un administrateur peut donner un nouveau mot de passe (clic sur son nom ▸ **Comptes** ▸ **Mot de passe**). |
 | « La base n'est pas à jour » | Relancez en entier le script de l'étape 2. |
+| « La visio n'est pas encore branchée » | Faites l'étape 7. |
 | « Demande en attente » | Un administrateur doit ouvrir l'accès du compte (clic sur son nom ▸ **Comptes**). |

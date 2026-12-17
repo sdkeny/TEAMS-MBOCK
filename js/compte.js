@@ -48,6 +48,7 @@ function toutAfficher() {
   afficherPrier();
   afficherEvangelisation();
   afficherRetraites();
+  afficherReunions();
   if (!$("#mData").hidden) afficherDonnees();
   if (ficheOuverte) membre(ficheOuverte) ? ouvrirFiche(ficheOuverte) : fermerTout();
 }
@@ -346,13 +347,14 @@ function annoncer(table, n) {
     commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
     sorties: () => toast(b(n.ajoute_par), " a enregistré une sortie, ", b(n.ville), "."),
     retraites: () => toast(b(n.ajoute_par), " a ajouté la retraite ", b(n.titre), "."),
+    reunions: () => toast(b(n.ajoute_par), ...(etatReunion(n) === "encours" ? [" a démarré la réunion ", b(n.titre), "."] : [" a prévu la réunion ", b(n.titre), `, le ${fmtCourt(n.debut_le)} à ${fmtHeure(n.debut_le)}.`])),
     profils: () => { if (suisAdmin() && n.valide === false) { toast(b(n.nom), " demande un accès."); chargerComptes(); } }
   })[table]?.();
 }
 function ecouter() {
   arreterEcoute();
   canal = sb.channel("teams-mbock");
-  TABLES.forEach(table => canal.on("postgres_changes", { event: "*", schema: "public", table }, ev => {
+  TABLES.filter(t => !tablesAbsentes.has(t)).forEach(table => canal.on("postgres_changes", { event: "*", schema: "public", table }, ev => {
     appliquer(table, ev);
     if (ev.eventType === "INSERT") annoncer(table, ev.new);
     planifierRendu();
@@ -527,6 +529,7 @@ async function ouvrirSession(session) {
     comptes = [];
     oublierPhotosProfil();
     arreterEcoute();
+    fermerVisio();
     fermerTout();
     $("#toasts").replaceChildren();
     ecran("lock");
