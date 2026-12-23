@@ -52,7 +52,7 @@ function afficherAccueil() {
   remplir("#accRelances", relances.sort((a, b) => jour(a.date_rencontre).localeCompare(jour(b.date_rencontre))).slice(0, 5).map(ligne), "Personne pour le moment.");
   $("#voirRelances").hidden = !relances.length;
   $("#voirRelances").textContent = relances.length > 5 ? `Voir les ${nombre(relances.length)}` : "Tout voir";
-  remplir("#accArrivees", membres.filter(m => m.date_rencontre).sort(recent("date_rencontre")).slice(0, 5).map(ligne), "Aucune rencontre datée pour l'instant.");
+  remplir("#accArrivees", membres.filter(m => m.date_rencontre).sort(recent("date_rencontre")).slice(0, 5).map(ligne), "Personne pour l'instant.");
   remplir("#accPrieres", enCours.slice().sort(recent("confie_le")).slice(0, 5).map(p => {
     const m = membre(p.membre_id);
     return h("div", { class: "pray-line" }, h("div", { class: "body" }, h("div", { class: "txt" }, p.texte), h("div", { class: "pl-who" }, m ? `${nomComplet(m)}, ${m.ville}` : "Toute l'équipe")));
@@ -299,7 +299,7 @@ $("#zoomReset").addEventListener("click", () => { deplacer(0, 0, 1); $("#carteCa
 }
 
 /* ---------- Graphiques par année ---------- */
-/* Arrivée : l'année indiquée, sinon celle de la rencontre. Un départ est déduit l'année où il a lieu. */
+/* Arrivée : l'année indiquée, sinon celle du premier contact. Un départ est déduit l'année où il a lieu. */
 const anneeArrivee = m => m.annee_integration || parseInt((jour(m.date_rencontre) || jour(m.cree_le)).slice(0, 4), 10);
 function parAnnee() {
   const compte = compter(ETAT.membres, anneeArrivee);
@@ -406,6 +406,7 @@ function blocAnciens(ville) {
       h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, quand)),
       h("span", { class: "right" }, estParti(m) ? badgeDe(m) : h("span", { class: "sub" }, `maintenant à ${m.ville}`))))) : null;
 }
+const rencontreSeigneur = m => m.date_conversion ? fmtDate(m.date_conversion) : m.annee_conversion;
 const fmtMois = iso => dateObj(jour(iso)).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
 const periode = (debut, fin) => debut ? `de ${debut} à ${fmtMois(fin)}` : `jusqu'à ${fmtMois(fin)}`;
 const arriveeVille = m => m.ville_depuis ? jour(m.ville_depuis).slice(0, 4) : passagesDe(m.id).length ? null : m.annee_integration;
@@ -476,8 +477,8 @@ function ouvrirFiche(id) {
   $("#dBody").replaceChildren(
     h("dl", { class: "meta-list" }, ligne("Statut", statut),
       ligne("Téléphone", coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne("E-mail", coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
-      ligne("Conversion", m.annee_conversion), ligne("Arrivée dans l'équipe", m.annee_integration), m.parti_le ? ligne("Départ de l'équipe", fmtDate(m.parti_le)) : null,
-      ligne("Rencontre", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
+      ligne("Rencontre avec le Seigneur", rencontreSeigneur(m)), ligne("Arrivée dans l'équipe", m.annee_integration), m.parti_le ? ligne("Départ de l'équipe", fmtDate(m.parti_le)) : null,
+      ligne("Premier contact", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
       ligne("Accord", m.consentement ? `Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? ` par ${m.consentement_par}` : ""}` : "Non recueilli"),
       inscrit(m) ? ligne("Origine", "Inscription sur le site") : ligne("Ajouté par", m.ajoute_par)),
     incomplet ? h("p", { class: "avis" }, "Cette fiche contient des coordonnées sans accord enregistré. Demandez l'accord de la personne, puis cochez la case dans « Modifier ».") : "",
@@ -542,12 +543,20 @@ $("#membreForm").consentement.addEventListener("change", majAccord);
 $$("[data-annee]").forEach(n => { n.min = 1900; n.max = new Date().getFullYear(); });
 /* Une autre ville choisie sur une fiche existante : déménagement (daté) ou correction ? */
 function majDemenagement() {
-  const f = $("#membreForm"), change = !!ficheEditee && !!f.ville.value && f.ville.value !== ficheEditee.ville;
+  const f = $("#membreForm"), change = !!ficheEditee && !!f.ville.value.trim() && villeExacte(f)?.ville !== ficheEditee.ville;
   $("#champDemenage").hidden = !change;
   if (change) $("#demenageNote").textContent = `Avec une date, le passage à ${ficheEditee.ville} reste noté. Laissez vide si c'est une simple correction.`;
   else f.demenage.value = "";
 }
-$("#membreForm").ville.addEventListener("change", majDemenagement);
+["membreForm", "passageForm", "sortieForm"].forEach(id => lierVilleLibre($("#" + id)));
+["input", "choisie"].forEach(e => $("#membreForm").ville.addEventListener(e, majDemenagement));
+/* Date complète connue : l'année suit. */
+["membreForm", "infosForm"].forEach(id => {
+  const f = $("#" + id);
+  f.date_conversion.max = aujourdhui();
+  f.date_conversion.addEventListener("change", () => { if (f.date_conversion.value) f.annee_conversion.value = Number(f.date_conversion.value.slice(0, 4)); });
+  f.annee_conversion.addEventListener("input", () => { if (f.date_conversion.value.slice(0, 4) !== f.annee_conversion.value) f.date_conversion.value = ""; });
+});
 /* La même personne, dans n'importe quelle ville : même nom, même téléphone ou même e-mail. */
 function dejaConnue(s) {
   const tel = t => (t || "").replace(/\D/g, "").slice(-9), nom = norm(`${s.prenom} ${s.nom || ""}`);
@@ -561,10 +570,9 @@ function ouvrirMembre(m) {
   remplirVilles(f, m ? m.ville : filtres.ville);
   options($(".statut-choice", f), ["Jeune converti", "Membre", "Rétrograde"].map(x => [x, x]));
   f.statut.value = m ? m.statut : "Jeune converti";
-  f.date.value = m ? jour(m.date_rencontre) : aujourdhui();
   f.demenage.max = aujourdhui();
   if (m) f.parti_le.value = jour(m.parti_le);
-  if (m) ["prenom", "nom", "tel", "email", "note", "annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
+  if (m) ["prenom", "nom", "tel", "email", "note", "date_conversion", "annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
   f.consentement.checked = !!m?.consentement;
   $("#champPriere").hidden = !!m;
   $(".err", f).textContent = "";
@@ -575,12 +583,12 @@ function ouvrirMembre(m) {
 $("#membreForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, err = $(".err", f), g = k => f[k].value.trim(), m = ficheEditee, accord = f.consentement.checked;
-  const saisie = { prenom: g("prenom"), statut: g("statut"), date_rencontre: g("date") || aujourdhui(), consentement: accord,
+  const saisie = { prenom: g("prenom"), statut: g("statut"), consentement: accord,
     annee_integration: entier(g("annee_integration")) || null, parti_le: g("parti_le") || null };
   if (!saisie.prenom) { err.textContent = "Indiquez le prénom."; return; }
   if (saisie.parti_le && saisie.annee_integration > Number(saisie.parti_le.slice(0, 4))) { err.textContent = "Le départ de l'équipe ne peut pas précéder l'arrivée."; return; }
   /* Sans accord, on n'envoie pas les coordonnées (la base les refuserait). */
-  if (accord) Object.assign(saisie, { nom: g("nom"), tel: g("tel"), email: g("email"), note: g("note"), annee_conversion: entier(g("annee_conversion")) || null });
+  if (accord) Object.assign(saisie, { nom: g("nom"), tel: g("tel"), email: g("email"), note: g("note"), date_conversion: g("date_conversion") || null, annee_conversion: entier(g("annee_conversion")) || null });
   else if (!m) Object.assign(saisie, { nom: "", tel: "", email: "", note: "" });
   if (m?.consentement && !accord && !await confirmer("Retirer l'accord de cette personne ?", "Son nom, ses coordonnées et le contexte de la rencontre seront effacés définitivement.", "Effacer ces données")) return;
 
@@ -603,7 +611,7 @@ $("#membreForm").addEventListener("submit", async e => {
     if (suite) { f.reset(); ouvrirFiche(connue.id); return; }
   }
   const res = await ecrire(e.submitter, () => m ? sb.from("membres").update(saisie).eq("id", m.id).select().single()
-    : sb.from("membres").insert({ ...saisie, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), [], err);
+    : sb.from("membres").insert({ ...saisie, date_rencontre: aujourdhui(), ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), [], err);
   if (!res) return;
   if (!m && accord && g("priere")) await ecrire(null, () => sb.from("prieres").insert({ membre_id: res.data.id, texte: g("priere"), auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }));
   f.reset();

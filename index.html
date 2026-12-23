@@ -194,7 +194,7 @@
 
     <div class="tableau">
       <section class="panel"><div class="panel-head"><h2>Rétrogrades</h2><button class="lien" type="button" id="voirRelances">Tout voir</button></div><div id="accRelances"></div></section>
-      <section class="panel"><div class="panel-head"><h2>Dernières rencontres</h2><button class="lien" type="button" id="voirFiches">Toutes les fiches</button></div><div id="accArrivees"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Derniers arrivés</h2><button class="lien" type="button" id="voirFiches">Toutes les fiches</button></div><div id="accArrivees"></div></section>
       <section class="panel"><div class="panel-head"><h2>Prions pour</h2><button class="lien" type="button" data-goto="prier">Tous les sujets</button></div><div id="accPrieres"></div></section>
       <section class="panel"><div class="panel-head"><h2>Agenda de l'équipe</h2><button class="lien" type="button" data-goto="evangelisation">Toutes les sorties</button></div><div id="accAgenda"></div></section>
     </div>
@@ -268,7 +268,7 @@
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Nouvelles personnes par année</h2></div>
-        <p class="panel-sub">Selon l'année d'arrivée dans l'équipe, sinon la date de rencontre.</p>
+        <p class="panel-sub">Selon l'année d'arrivée dans l'équipe, sinon la date du premier contact.</p>
         <div class="chart"><svg id="yearSvg" role="img" aria-label="Histogramme des nouvelles personnes par année"></svg></div>
         <details class="chiffres"><summary>Voir les chiffres</summary><div id="yearTable"></div></details>
       </div>
@@ -419,7 +419,6 @@
 
 <datalist id="dlNoms"></datalist>
 <datalist id="dlPays"></datalist>
-<datalist id="dlVilles"></datalist>
 <div id="tip" aria-hidden="true"></div>
 <div id="toasts" aria-live="polite"></div>
 <div class="scrim" id="scrim" hidden></div>
@@ -444,12 +443,11 @@
   <form id="membreForm">
     <div class="form-grid">
       <label class="inp"><span>Prénom</span><input name="prenom" required maxlength="60" autocomplete="off"></label>
-      <label class="inp"><span>Ville</span><select name="ville" class="ville-choice" required></select></label>
-      <label class="inp nouvelle-ville" hidden><span>Nom de la nouvelle ville</span><input name="nouvelleVille" list="dlVilles" maxlength="60" autocomplete="off"></label>
-      <label class="inp nouvelle-ville" hidden><span>Pays</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees3"></label>
+            <ul id="villesTrouvees3" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
+      <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp full" id="champDemenage" hidden><span>Date du déménagement</span><input name="demenage" type="date" aria-describedby="demenageNote"><small class="consigne" id="demenageNote"></small></label>
-      <label class="inp"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
-      <label class="inp"><span>Date de rencontre</span><input name="date" type="date"></label>
+      <label class="inp full"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
       <label class="inp"><span>Année d'arrivée dans l'équipe</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
       <label class="inp"><span>A quitté l'équipe le</span><input name="parti_le" type="date" aria-describedby="consigneParti"></label>
       <p class="consigne full" id="consigneParti">Laissez la date de départ vide si la personne est toujours dans l'équipe.</p>
@@ -458,8 +456,9 @@
       <div class="form-grid full" id="champsAccord" hidden>
         <label class="inp"><span>Nom</span><input name="nom" maxlength="60" autocomplete="off"></label>
         <label class="inp"><span>Téléphone</span><input name="tel" type="tel" maxlength="30" autocomplete="off"></label>
-        <label class="inp"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
-        <label class="inp"><span>Année de conversion</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
+        <label class="inp full"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
+        <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
         <label class="inp full"><span>Contexte de la rencontre</span><textarea name="note" maxlength="2000" aria-describedby="consigneNote"></textarea></label>
         <p class="consigne full" id="consigneNote">Restez factuel : rien sur la santé, la situation familiale ou la vie privée.</p>
         <label class="inp full" id="champPriere"><span>Sujet de prière (facultatif)</span><input name="priere" maxlength="500" autocomplete="off"></label>
@@ -478,9 +477,9 @@
   <h2 id="mPassageT">Ville précédente</h2>
   <form id="passageForm">
     <div class="form-grid">
-      <label class="inp full"><span>Ville</span><select name="ville" class="ville-choice" required></select></label>
-      <label class="inp nouvelle-ville" hidden><span>Nom de la nouvelle ville</span><input name="nouvelleVille" list="dlVilles" maxlength="60" autocomplete="off"></label>
-      <label class="inp nouvelle-ville" hidden><span>Pays</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <div class="ville-rech full"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees4"></label>
+            <ul id="villesTrouvees4" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
+      <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp"><span>Année d'arrivée (facultatif)</span><input name="annee" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
       <label class="inp"><span>A quitté cette ville le</span><input name="fin" type="date" required></label>
       <p class="consigne full">Une date approximative suffit : seuls le mois et l'année sont affichés.</p>
@@ -518,9 +517,9 @@
   <form id="sortieForm">
     <div class="form-grid">
       <label class="inp"><span>Date</span><input name="date" type="date" required></label>
-      <label class="inp"><span>Ville</span><select name="ville" class="ville-choice" required></select></label>
-      <label class="inp nouvelle-ville" hidden><span>Nom de la nouvelle ville</span><input name="nouvelleVille" list="dlVilles" maxlength="60" autocomplete="off"></label>
-      <label class="inp nouvelle-ville" hidden><span>Pays</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees5"></label>
+            <ul id="villesTrouvees5" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
+      <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp full"><span>Lieu (facultatif)</span><input name="lieu" maxlength="120" autocomplete="off" placeholder="Quartier, place, campus…"></label>
       <div class="form-grid trois full">
         <label class="inp"><span>Évangélistes</span><input name="equipe" type="number" min="0" max="100000" inputmode="numeric"></label>
@@ -648,8 +647,9 @@
       <label class="inp full"><span>Votre statut dans l'équipe</span><select name="statut" required>
         <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
       <label class="inp full" id="infosDemenage" hidden><span>Si vous changez de ville : depuis quand ?</span><input name="demenage" type="date"></label>
-      <label class="inp"><span>Année de conversion (facultatif)</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee></label>
-      <label class="inp"><span>Arrivée dans l'équipe (facultatif)</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee></label>
+      <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
+      <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
+      <label class="inp full"><span>Arrivée dans l'équipe (facultatif)</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee></label>
       <div class="inp full"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="case full"><input name="accord" type="checkbox" required>
         <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
@@ -682,8 +682,8 @@
     <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
-    son e-mail, la date et le contexte de la rencontre, son statut, son année de conversion, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, son année de conversion s'il l'indique, les jeûnes auxquels il participe, la date de sa dernière connexion
+    son e-mail, la date et le contexte de la rencontre, son statut, la date de sa rencontre avec le Seigneur, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 9;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 10;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
@@ -422,13 +422,13 @@ function chercherVilles(liste, texte, max = 8) {
   const rang = v => v.cle === q ? 0 : v.cle.startsWith(q) ? 1 : v.cle.includes(" " + q) ? 2 : v.cle.includes(q) ? 3 : 4;
   return liste.map(v => [rang(v), v]).filter(x => x[0] < 4).sort((a, b) => a[0] - b[0]).slice(0, max).map(x => x[1]);
 }
-const villeExacte = f => f._villes?.find(v => v.cle === cleVille(f.ville.value));
+const villeExacte = f => { const q = cleVille(f.ville.value); return f._villes?.find(v => v.cle === q) || f._villes?.find(v => v.simple === q); };
 /* Champ « Ville » : on écrit, la liste se filtre à chaque lettre. */
 function lierRechercheVille(f) {
   const champ = f.ville, liste = $("[role=listbox]", champ.closest(".ville-rech"));
   let actif = -1;
   const fermer = () => { liste.hidden = true; actif = -1; champ.setAttribute("aria-expanded", "false"); champ.removeAttribute("aria-activedescendant"); };
-  const choisir = nom => { champ.value = nom; f.dataset.modifie = "1"; fermer(); };
+  const choisir = nom => { champ.value = nom; f.dataset.modifie = "1"; fermer(); champ.dispatchEvent(new Event("choisie")); };
   const viser = i => {
     const o = $$("[role=option]", liste);
     if (!o.length) return;
@@ -442,7 +442,7 @@ function lierRechercheVille(f) {
     const trouvees = f._villes && chercherVilles(f._villes, champ.value);
     liste.replaceChildren(...(!trouvees ? [h("li", { class: "info" }, "Chargement des villes…")]
       : trouvees.length ? trouvees.map((v, i) => h("li", { id: `${liste.id}-${i}`, role: "option", "aria-selected": "false", onclick: () => choisir(v.nom) }, v.nom))
-      : [h("li", { class: "info" }, "Aucune ville trouvée. Vérifiez le pays, ou choisissez la ville la plus proche.")]));
+      : [h("li", { class: "info" }, f._libre ? "Ville inconnue : vérifiez l'orthographe, ou indiquez son pays pour l'ajouter." : "Aucune ville trouvée. Vérifiez le pays, ou choisissez la ville la plus proche.")]));
     liste.hidden = false;
     liste.scrollTop = 0;
     champ.setAttribute("aria-expanded", "true");
@@ -497,44 +497,57 @@ async function infosDeclarees(f) {
   if (!/^\d{6,12}$/.test(n) || (code === "33" && n.length !== 9)) return { erreur: code === "33" ? "Le numéro de téléphone doit avoir 10 chiffres, par exemple 06 12 34 56 78." : "Vérifiez votre numéro de téléphone : il semble trop court ou trop long." };
   return { pays, ville: v[0], lat: v[2], lon: v[3], tel: `+${code} ${n.length % 2 ? n[0] + n.slice(1).replace(/(\d\d)/g, " $1") : n.replace(/(\d\d)(?=\d)/g, "$1 ")}` };
 }
-async function suggererVilles(liste, pays) {
-  await chargerVilles();
-  options(liste, MONDE.villes.filter(v => v[1] === pays).map(v => v[0]).sort(alpha).map(n => [n, n]));
-}
 
-/* ---------- Choix d'une ville, avec « nouvelle ville » ---------- */
-function remplirVilles(form, valeur) {
-  const sel = $(".ville-choice", form), vs = villes().sort((a, b) => alpha(a.nom, b.nom));
-  options(sel, [["Choisir une ville", ""], ...vs.map(v => [v.pays === "France" ? v.nom : `${v.nom} (${v.pays})`, v.nom]), ["Autre ville…", "__new"]], valeur || "");
-  const maj = () => {
-    const neuf = sel.value === "__new";
-    $$(".nouvelle-ville", form).forEach(n => { n.hidden = !neuf; $("input", n).required = neuf; });
-    if (neuf && !form.nouveauPays.value) form.nouveauPays.value = "France";
-    if (neuf) suggererVilles($("#dlVilles"), form.nouveauPays.value);
-  };
-  sel.onchange = maj;
-  maj();
+/* ---------- Ville d'une fiche ou d'une sortie : on l'écrit, la recherche est immédiate ----------
+   Les villes de l'équipe viennent d'abord, puis la France, puis les autres pays. */
+function villesPossibles() {
+  const nue = v => v.pays && v.nom.endsWith(` (${v.pays})`) ? v.nom.slice(0, -v.pays.length - 3) : v.nom;
+  const entree = (nom, pays, plus) => { const texte = pays === "France" ? nom : `${nom} (${pays})`; return { nom: texte, cle: cleVille(texte), simple: cleVille(nom), pays, ...plus }; };
+  const equipe = villes().map(v => entree(nue(v), v.pays, { ville: v.nom })), vues = new Set(equipe.map(v => v.pays + "|" + v.simple)), france = [], monde = [];
+  MONDE.villes.forEach(([nom, pays, lat, lon]) => {
+    const v = entree(nom, pays, { base: nom, lat, lon }), k = pays + "|" + v.simple;
+    if (vues.has(k)) return;
+    vues.add(k);
+    (pays === "France" ? france : monde).push(v);
+  });
+  return [...equipe, ...france, ...monde];
 }
-/* Le pays se remplit seul quand la ville proposée est connue. */
-$$("[name=nouvelleVille]").forEach(inp => inp.addEventListener("change", () => {
-  const v = villeConnue(inp.value, inp.form.nouveauPays.value) || MONDE.villes.find(x => norm(x[0]) === norm(inp.value));
-  if (v) { inp.value = v[0]; inp.form.nouveauPays.value = v[1]; }
-}));
-$$("[name=nouveauPays]").forEach(inp => inp.addEventListener("change", () => suggererVilles($("#dlVilles"), inp.value)));
+function remplirVilles(form, valeur) {
+  form._villes = villesPossibles();
+  form.ville.value = form._villes.find(v => v.ville && v.ville === valeur)?.nom || valeur || "";
+  form.nouveauPays.value = "France";
+  majPaysVille(form);
+  chargerVilles().then(() => {                                   // la liste complète arrive ensuite
+    form._villes = villesPossibles();
+    if (!$("[role=listbox]", form).hidden) form.ville.dispatchEvent(new Event("chercher"));
+    majPaysVille(form);
+  });
+}
+/* Le pays n'est demandé que si aucune ville ne correspond à ce qui est écrit. */
+function majPaysVille(form) {
+  const inconnue = !!form.ville.value.trim() && !chercherVilles(form._villes, form.ville.value, 1).length;
+  $(".ville-pays", form).hidden = !inconnue;
+  form.nouveauPays.required = inconnue;
+}
+function lierVilleLibre(form) {
+  form._libre = true;
+  lierRechercheVille(form);
+  ["input", "choisie"].forEach(e => form.ville.addEventListener(e, () => majPaysVille(form)));
+}
 /* Renvoie { ville } ou { erreur } ; crée la ville si elle n'existe pas encore. */
 async function villeChoisie(form) {
-  if (form.ville.value !== "__new") return form.ville.value ? { ville: form.ville.value } : { erreur: "Choisissez une ville." };
-  let nom = form.nouvelleVille.value.trim();
-  const pays = form.nouveauPays.value.trim();
-  if (!nom) return { erreur: "Indiquez le nom de la ville." };
-  const p = MONDE.pays.find(x => norm(x[0]) === norm(pays));
-  if (!p) return { erreur: "Choisissez le pays dans la liste proposée." };
-  const deja = ETAT.villes.find(v => norm(v.nom) === norm(nom) && (v.pays || "France") === p[0]);
-  if (deja) return { ville: deja.nom };
-  if (ETAT.villes.some(v => norm(v.nom) === norm(nom))) nom = `${nom} (${p[0]})`;   // homonyme dans un autre pays
   await chargerVilles();
-  const geo = villeConnue(form.nouvelleVille.value, p[0]);
-  const { error } = await sb.from("villes").insert({ nom, pays: p[0], lat: geo ? geo[2] : null, lon: geo ? geo[3] : null, effectif: 0 });
+  form._villes = villesPossibles();
+  majPaysVille(form);
+  const texte = form.ville.value.trim().replace(/\s+/g, " "), v = villeExacte(form);
+  if (!texte) return { erreur: "Indiquez la ville." };
+  if (v?.ville) return { ville: v.ville };
+  if (!v && $(".ville-pays", form).hidden) return { erreur: `« ${texte} » n'est pas une ville connue. Choisissez une ville proposée sous le champ.` };
+  const pays = v ? v.pays : MONDE.pays.find(x => norm(x[0]) === norm(form.nouveauPays.value))?.[0];
+  if (!pays) return { erreur: "Choisissez le pays dans la liste proposée." };
+  let nom = v ? v.base : texte;
+  if (ETAT.villes.some(x => norm(x.nom) === norm(nom))) nom = `${nom} (${pays})`;   // homonyme dans un autre pays
+  const { error } = await sb.from("villes").insert({ nom, pays, lat: v ? v.lat : null, lon: v ? v.lon : null, effectif: 0 });
   if (error && error.code !== "23505") return { erreur: traduire(error) };
   return { ville: nom };
 }

@@ -47,7 +47,7 @@ qui garde son statut mais ne compte plus dans les effectifs.
 Une personne a une seule fiche. Quand elle déménage, on change sa ville en donnant la date : l'ancienne ville garde la trace de son passage.
 Si l'ancienne ville n'avait rien noté, « Ajouter une ville précédente » le fait après coup.
 
-Sans l'accord de la personne, la base n'accepte ni nom, ni coordonnées, ni année de conversion.
+Sans l'accord de la personne, la base n'accepte ni nom, ni coordonnées, ni date de rencontre avec le Seigneur.
 
 Les réunions visio se tiennent dans le site. L'image et le son passent par LiveKit ; la base n'ouvre la salle qu'aux membres
 validés, de 15 minutes avant le début à une heure après la fin. Rien n'est enregistré.

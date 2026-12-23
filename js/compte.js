@@ -167,7 +167,7 @@ $("#btnInfos").addEventListener("click", async () => {
     if (f.statut.selectedIndex < 0) f.statut.value = "";
     separerTel(f, m.tel);
     f.accord.checked = m.consentement;
-    ["annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
+    ["date_conversion", "annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
   }
 });
 $("#infosAnnuler").addEventListener("click", () => { $("#infosForm").reset(); ouvrirDonnees(); });
@@ -180,7 +180,7 @@ $("#infosForm").addEventListener("submit", async e => {
   btn.disabled = false;
   if (infos.erreur) { err.textContent = infos.erreur; return; }
   if (!await ecrire(btn, () => sb.rpc("completer_ma_fiche", { infos: { ...infos, statut: f.statut.value, accord: f.accord.checked,
-    demenage_le: f.demenage.value, annee_conversion: f.annee_conversion.value, annee_integration: f.annee_integration.value } }), ["villes", "membres", "passages"], err)) return;
+    demenage_le: f.demenage.value, date_conversion: f.date_conversion.value, annee_conversion: f.annee_conversion.value, annee_integration: f.annee_integration.value } }), ["villes", "membres", "passages"], err)) return;
   f.reset();
   if (!$("#mInfos").hidden) ouvrirDonnees();
   toast("Vos informations sont enregistrées.");
@@ -302,10 +302,10 @@ function cellule(v, tel) {
 }
 $("#btnExportCsv").addEventListener("click", () => {
   if (!suisAdmin()) return;
-  const entete = ["Prénom", "Nom", "Ville", "Pays", "Statut", "Téléphone", "E-mail", "Date de rencontre", "Année de conversion", "Arrivée dans l'équipe", "Départ de l'équipe", "Villes précédentes", "Accord recueilli le", "Ajouté par", "Contexte", "Sujets de prière en cours", "Sujets exaucés", "Commentaires"];
+  const entete = ["Prénom", "Nom", "Ville", "Pays", "Statut", "Téléphone", "E-mail", "Premier contact", "Rencontre avec le Seigneur", "Arrivée dans l'équipe", "Départ de l'équipe", "Villes précédentes", "Accord recueilli le", "Ajouté par", "Contexte", "Sujets de prière en cours", "Sujets exaucés", "Commentaires"];
   const lignes = ETAT.membres.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(nomComplet(a), nomComplet(b))).map(m => {
     const p = prieresDe(m.id);
-    return [m.prenom, m.nom, m.ville, paysDe(m.ville), m.statut, m.tel, m.email, jour(m.date_rencontre), m.annee_conversion, m.annee_integration, jour(m.parti_le),
+    return [m.prenom, m.nom, m.ville, paysDe(m.ville), m.statut, m.tel, m.email, jour(m.date_rencontre), jour(m.date_conversion) || m.annee_conversion, m.annee_integration, jour(m.parti_le),
       passagesDe(m.id).map(x => `${x.ville} (${periode(x.annee_debut, x.fin_le)})`).join(" | "), m.consentement_le, m.ajoute_par, m.note,
       p.filter(x => !x.exauce).map(x => x.texte).join(" | "), p.filter(x => x.exauce).map(x => x.texte).join(" | "), commentairesDe(m.id).length].map((v, i) => cellule(v, i === 5)).join(";");
   });

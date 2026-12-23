@@ -128,6 +128,7 @@ begin
   perform pg_temp.essai('supprimer le passage saisi par un autre', bob, 'delete from public.passages where ville = ''Nice''', 'rien');
   perform pg_temp.essai('noter un départ', bob, format('update public.membres set parti_le = current_date where id = %L', fiche), 'ok');
   perform pg_temp.essai('année de conversion sans accord', bob, format('update public.membres set annee_conversion = 2020 where id = %L', fiche), 'refus');
+  perform pg_temp.essai('date de conversion sans accord', bob, format('update public.membres set date_conversion = ''2020-05-01'' where id = %L', fiche), 'refus');
   perform pg_temp.essai('ancien statut', bob, format('update public.membres set statut = ''Nouveau'' where id = %L', fiche), 'refus');
 
   -- Jeûne : chacun participe pour lui-même.
@@ -203,8 +204,8 @@ begin
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
   -- « Mes informations » : sa propre fiche seulement.
   perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"+33 6 11 22 33 44","accord":true,"nom":"Faux Nom"}'')', 'ok');
-  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"Jeune converti","tel":"+33 6 99 88 77 66","accord":true,"demenage_le":"2026-09-01","annee_conversion":"2019","annee_integration":"2024"}'')', 'ok');
-  if not exists (select 1 from public.passages p join public.membres m on m.id = p.membre_id where m.compte_id = bob and p.ville = 'Ville Bob' and p.fin_le = '2026-09-01' and p.ajoute_par = 'Bob Test' and m.annee_conversion = 2019 and m.annee_integration = 2024) then raise exception 'ÉCHEC : déménagement non gardé'; end if;
+  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"Jeune converti","tel":"+33 6 99 88 77 66","accord":true,"demenage_le":"2026-09-01","date_conversion":"2019-04-21","annee_conversion":"2019","annee_integration":"2024"}'')', 'ok');
+  if not exists (select 1 from public.passages p join public.membres m on m.id = p.membre_id where m.compte_id = bob and p.ville = 'Ville Bob' and p.fin_le = '2026-09-01' and p.ajoute_par = 'Bob Test' and m.date_conversion = '2019-04-21' and m.annee_conversion = 2019 and m.annee_integration = 2024) then raise exception 'ÉCHEC : déménagement non gardé'; end if;
   select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'Jeune converti' and tel = '+33 6 99 88 77 66' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
   if n <> 1 or (select count(*) from public.membres where compte_id = bob) <> 1 then raise exception 'ÉCHEC : fiche personnelle incorrecte'; end if;
   perform pg_temp.essai('sans téléphone', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');

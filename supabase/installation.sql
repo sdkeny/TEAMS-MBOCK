@@ -66,6 +66,8 @@ alter table public.membres add column if not exists maj_le           timestamptz
 alter table public.membres add column if not exists compte_id        uuid references auth.users on delete set null;
 -- Parcours : conversion, arrivée dans l'équipe, arrivée dans la ville actuelle, départ de l'équipe.
 alter table public.membres add column if not exists annee_conversion  integer check (annee_conversion between 1900 and 2100);
+-- Rencontre avec le Seigneur : la date, ou seulement l'année si le jour est inconnu.
+alter table public.membres add column if not exists date_conversion   date;
 alter table public.membres add column if not exists annee_integration integer check (annee_integration between 1900 and 2100);
 alter table public.membres add column if not exists ville_depuis      date;
 alter table public.membres add column if not exists parti_le          date;
@@ -246,7 +248,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 9 $$;
+returns integer language sql stable set search_path = '' as $$ select 10 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -330,6 +332,7 @@ begin
   update public.membres set ville = lieu, statut = infos->>'statut', tel = infos->>'tel', maj_le = now(),
     -- Date de déménagement : seulement si la ville change (voir noter_passage).
     ville_depuis      = case when ville <> lieu then coalesce(nullif(infos->>'demenage_le', '')::date, ville_depuis) else ville_depuis end,
+    date_conversion   = case when infos ? 'date_conversion'   then nullif(infos->>'date_conversion', '')::date      else date_conversion end,
     annee_conversion  = case when infos ? 'annee_conversion'  then nullif(infos->>'annee_conversion', '')::integer  else annee_conversion end,
     annee_integration = case when infos ? 'annee_integration' then nullif(infos->>'annee_integration', '')::integer else annee_integration end,
     consentement = true, consentement_le = coalesce(consentement_le, current_date), consentement_par = coalesce(consentement_par, complet)
@@ -488,14 +491,15 @@ begin
   elsif new.consentement then
     new.consentement_le := old.consentement_le;  new.consentement_par := old.consentement_par;
   elsif tg_op = 'UPDATE' and old.consentement then      -- accord retiré : on efface
-    new.nom := '';  new.tel := '';  new.email := '';  new.note := '';  new.annee_conversion := null;
+    new.nom := '';  new.tel := '';  new.email := '';  new.note := '';  new.annee_conversion := null;  new.date_conversion := null;
     new.consentement_le := null;  new.consentement_par := null;
   else
     new.consentement_le := null;  new.consentement_par := null;
-    if (tg_op = 'INSERT' and ((new.nom || new.tel || new.email || new.note) <> '' or new.annee_conversion is not null))
+    if (tg_op = 'INSERT' and ((new.nom || new.tel || new.email || new.note) <> '' or new.annee_conversion is not null or new.date_conversion is not null))
        or (tg_op = 'UPDATE' and ((new.nom <> old.nom and new.nom <> '') or (new.tel <> old.tel and new.tel <> '')
            or (new.email <> old.email and new.email <> '') or (new.note <> old.note and new.note <> '')
-           or (new.annee_conversion is distinct from old.annee_conversion and new.annee_conversion is not null))) then
+           or (new.annee_conversion is distinct from old.annee_conversion and new.annee_conversion is not null)
+           or (new.date_conversion is distinct from old.date_conversion and new.date_conversion is not null))) then
       raise exception 'Sans l''accord de la personne, seuls le prénom et la ville peuvent être enregistrés.';
     end if;
   end if;
