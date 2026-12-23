@@ -174,6 +174,7 @@ create table if not exists public.temps_jeune (
   cree_le        timestamptz not null default now(),
   check (date_fin >= date_debut)
 );
+alter table public.temps_jeune add column if not exists type text not null default '' check (type in ('', 'Partiel', 'Complet'));      -- vide = non précisé
 create table if not exists public.jeune_inscrits (
   id         uuid primary key default gen_random_uuid(),
   jeune_id   uuid not null references public.temps_jeune on delete cascade,
@@ -248,7 +249,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 10 $$;
+returns integer language sql stable set search_path = '' as $$ select 11 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;

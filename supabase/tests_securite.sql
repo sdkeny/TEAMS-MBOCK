@@ -141,6 +141,8 @@ begin
   perform pg_temp.essai('supprimer le jeûne d''un autre', bob, format('delete from public.temps_jeune where id = %L', jeune), 'rien');
   perform pg_temp.essai('compte en attente propose un jeûne', att, 'insert into public.temps_jeune (titre, date_debut, ajoute_par) values (''x'', current_date, ''x'')', 'refus');
   perform pg_temp.essai('auteur modifie son jeûne', ali, format('update public.temps_jeune set forme = ''Daniel'' where id = %L', jeune), 'ok');
+  perform pg_temp.essai('jeûne partiel', ali, format('update public.temps_jeune set type = ''Partiel'' where id = %L', jeune), 'ok');
+  perform pg_temp.essai('type de jeûne inconnu', ali, format('update public.temps_jeune set type = ''x'' where id = %L', jeune), 'refus');
   perform pg_temp.essai('admin supprime un jeûne', adm, format('delete from public.temps_jeune where id = %L', jeune), 'ok');
 
   -- Réservé aux administrateurs.

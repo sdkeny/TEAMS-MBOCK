@@ -442,26 +442,24 @@
   <h2 id="mMembreT">Nouvelle fiche</h2>
   <form id="membreForm">
     <div class="form-grid">
-      <label class="inp"><span>Prénom</span><input name="prenom" required maxlength="60" autocomplete="off"></label>
+      <label class="inp"><span>Prénom et nom</span><input name="nomComplet" required maxlength="120" autocomplete="off"></label>
       <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees3"></label>
             <ul id="villesTrouvees3" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp full" id="champDemenage" hidden><span>Date du déménagement</span><input name="demenage" type="date" aria-describedby="demenageNote"><small class="consigne" id="demenageNote"></small></label>
       <label class="inp full"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
+      <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
+      <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <label class="inp"><span>Année d'arrivée dans l'équipe</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
       <label class="inp"><span>A quitté l'équipe le</span><input name="parti_le" type="date" aria-describedby="consigneParti"></label>
       <p class="consigne full" id="consigneParti">Laissez la date de départ vide si la personne est toujours dans l'équipe.</p>
-      <label class="case full"><input name="consentement" type="checkbox">
-        <span><b>La personne accepte d'être recontactée</b><small id="accordNote">Sans son accord, seuls le prénom et la ville sont enregistrés.</small></span></label>
-      <div class="form-grid full" id="champsAccord" hidden>
-        <label class="inp"><span>Nom</span><input name="nom" maxlength="60" autocomplete="off"></label>
+      <div class="form-grid full">
         <label class="inp"><span>Téléphone</span><input name="tel" type="tel" maxlength="30" autocomplete="off"></label>
-        <label class="inp full"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
-        <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
-        <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
-        <label class="inp full"><span>Contexte de la rencontre</span><textarea name="note" maxlength="2000" aria-describedby="consigneNote"></textarea></label>
+        <label class="inp"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label class="inp full"><span>Contexte de la rencontre avec le Seigneur Jésus-Christ</span><textarea name="note" maxlength="2000" aria-describedby="consigneNote"></textarea></label>
         <p class="consigne full" id="consigneNote">Restez factuel : rien sur la santé, la situation familiale ou la vie privée.</p>
         <label class="inp full" id="champPriere"><span>Sujet de prière (facultatif)</span><input name="priere" maxlength="500" autocomplete="off"></label>
+        <p class="consigne full">En enregistrant, vous confirmez que la personne est d'accord pour que l'équipe garde ces informations.</p>
       </div>
     </div>
     <div class="err" role="alert"></div>
@@ -499,8 +497,11 @@
     <div class="form-grid">
       <label class="inp full"><span>Titre</span><input name="titre" required maxlength="120" autocomplete="off" placeholder="ex. Jeûne de rentrée"></label>
       <label class="inp"><span>Date de début</span><input name="debut" type="date" required></label>
-      <label class="inp"><span>Date de fin (facultatif)</span><input name="fin" type="date"></label>
-      <label class="inp full"><span>Forme (facultatif)</span><input name="forme" maxlength="120" autocomplete="off" placeholder="ex. de 6 h à 18 h, jeûne de Daniel…"></label>
+      <label class="inp"><span>Nombre de jours</span><input name="jours" type="number" min="1" max="366" step="1" inputmode="numeric" required aria-describedby="jeuneFin"></label>
+      <p class="consigne full" id="jeuneFin" role="status"></p>
+      <label class="inp full"><span>Partiel ou complet ?</span><select name="type" required>
+        <option value="">Choisir…</option><option value="Partiel">Jeûne partiel</option><option value="Complet">Jeûne complet</option></select></label>
+      <label class="inp full"><span>Précisions (facultatif)</span><input name="forme" maxlength="120" autocomplete="off" placeholder="ex. de 6 h à 18 h, jeûne de Daniel…"></label>
       <label class="inp full"><span>Sujets de prière (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
     </div>
     <div class="err" role="alert"></div>
