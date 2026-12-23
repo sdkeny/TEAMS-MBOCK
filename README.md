@@ -40,8 +40,11 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
 | Nommer les administrateurs (4 au plus), supprimer un compte actif | | | | ✓ |
 
-À l'inscription, la personne indique son pays, sa ville, son téléphone et son statut : sa fiche est créée
-et comptée sur la carte aussitôt. Si un administrateur refuse la demande, la fiche est effacée.
+À l'inscription, la personne indique son pays, sa ville, son téléphone et si elle dirige une assemblée de maison. Un dirigeant
+donne le nom de la sienne, qui est créée ; les autres choisissent la leur. La fiche est comptée sur la carte aussitôt.
+Si un administrateur refuse la demande, la fiche et l'assemblée créée sont effacées.
+
+La liste des assemblées proposée à l'inscription (nom et ville seulement) est lisible sans compte.
 
 Quatre statuts : Jeune converti, Membre, Dirigeant d'assemblée (de maison), Rétrograde. Aucun ne donne de droit sur le site. Quitter l'équipe n'est pas un statut : on note la date de départ sur la fiche,
 qui garde son statut mais ne compte plus dans les effectifs.

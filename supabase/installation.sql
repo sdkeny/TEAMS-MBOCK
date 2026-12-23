@@ -268,7 +268,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 13 $$;
+returns integer language sql stable set search_path = '' as $$ select 14 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -294,6 +294,33 @@ begin
 end;
 $$;
 
+-- Assemblée déclarée à l'inscription : un dirigeant donne le nom de la sienne (créée
+-- si elle n'existe pas dans sa ville), les autres en choisissent une dans la liste.
+create or replace function public.assemblee_declaree(infos jsonb, lieu text, compte uuid, qui text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_nom text := left(regexp_replace(trim(coalesce(infos->>'assemblee_nom', '')), '\s+', ' ', 'g'), 80);
+  trouvee uuid;
+begin
+  if infos->>'statut' = 'Dirigeant d''assemblée' and v_nom <> '' then
+    insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values (v_nom, lieu, qui, compte) on conflict do nothing;
+    select id into trouvee from public.assemblees where lower(nom) = lower(v_nom) and ville = lieu;
+  else
+    select id into trouvee from public.assemblees where id::text = infos->>'assemblee_id';
+  end if;
+  return trouvee;
+end;
+$$;
+
+-- Liste proposée à l'inscription, donc lisible sans compte : le nom et la ville, rien
+-- d'autre. Une assemblée créée par un compte pas encore validé n'y figure pas.
+create or replace function public.assemblees_inscription()
+returns table (id uuid, nom text, ville text) language sql stable security definer set search_path = '' as $$
+  select a.id, a.nom, a.ville from public.assemblees a
+   where a.ajoute_par_id is null or exists (select 1 from public.profils p where p.id = a.ajoute_par_id and p.valide)
+   order by a.ville, a.nom limit 1000;
+$$;
+
 -- Crée la fiche de la personne qui s'inscrit : pays, ville, statut. Elle apparaît
 -- aussitôt sur la carte. Ces informations viennent d'un visiteur : tout est borné.
 create or replace function public.creer_fiche_inscription(compte uuid, courriel text, infos jsonb)
@@ -303,7 +330,7 @@ declare
   v_statut text := infos->>'statut';
   accord  boolean := coalesce(infos->>'accord', '') = 'true';
   v_tel   text := left(trim(coalesce(infos->>'tel', '')), 30);
-  trouvee text; fiche uuid;
+  trouvee text; fiche uuid; asm uuid;
 begin
   if complet = '' then return; end if;
   if v_tel !~ '^\+[0-9 ]{7,29}$' then v_tel := ''; end if;
@@ -312,17 +339,20 @@ begin
   trouvee := public.ville_declaree(infos);
   if trouvee is null then return; end if;
 
-  -- Déjà suivie par l'équipe : on relie sa fiche au compte, sans rien y changer.
+  asm := public.assemblee_declaree(infos, trouvee, compte, case when accord then complet else split_part(complet, ' ', 1) end);
+
+  -- Déjà suivie par l'équipe : on relie sa fiche au compte, sans rien y changer
+  -- (son statut et son assemblée sont repris à la validation, voir definir_acces).
   select id into fiche from public.membres
    where compte_id is null and ville = trouvee and lower(trim(prenom || ' ' || nom)) = lower(complet) limit 1;
   if fiche is not null then
     update public.membres set compte_id = compte where id = fiche;
     return;
   end if;
-  insert into public.membres (prenom, nom, ville, statut, email, tel, ajoute_par, ajoute_par_id, compte_id, consentement, consentement_le, consentement_par)
+  insert into public.membres (prenom, nom, ville, assemblee_id, statut, email, tel, ajoute_par, ajoute_par_id, compte_id, consentement, consentement_le, consentement_par)
   values (split_part(complet, ' ', 1),
           case when accord then trim(substr(complet, length(split_part(complet, ' ', 1)) + 1)) else '' end,
-          trouvee, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end, case when accord then v_tel else '' end,
+          trouvee, asm, v_statut, case when accord then coalesce(left(courriel, 120), '') else '' end, case when accord then v_tel else '' end,
           case when accord then complet else split_part(complet, ' ', 1) end, compte, compte,
           accord, case when accord then current_date end, case when accord then complet end);
 end;
@@ -574,6 +604,14 @@ begin
   if public.verifier_cible(cible) <> 'membre' then
     raise exception 'Retirez d''abord le rôle d''administrateur.';
   end if;
+  -- Première validation d'une personne déjà suivie : ce qu'elle a déclaré complète sa fiche.
+  if ouvert and exists (select 1 from public.profils where id = cible and not valide and ferme_le is null) then
+    update public.membres m
+       set assemblee_id = coalesce(m.assemblee_id, public.assemblee_declaree(u.raw_user_meta_data, m.ville, cible, p.nom)),
+           statut = case when u.raw_user_meta_data->>'statut' = 'Dirigeant d''assemblée' then 'Dirigeant d''assemblée' else m.statut end
+      from auth.users u join public.profils p on p.id = u.id
+     where u.id = cible and m.compte_id = cible and m.ajoute_par_id is distinct from cible;
+  end if;
   update public.profils set valide = ouvert, ferme_le = case when ouvert then null else now() end where id = cible;
 end;
 $$;
@@ -592,6 +630,9 @@ begin
   end if;
   delete from public.membres m using public.profils p
    where p.id = cible and not p.valide and p.ferme_le is null and m.compte_id = cible and m.ajoute_par_id = cible;
+  delete from public.assemblees a using public.profils p
+   where p.id = cible and not p.valide and p.ferme_le is null and a.ajoute_par_id = cible
+     and not exists (select 1 from public.membres m where m.assemblee_id = a.id);
   delete from auth.users where id = cible;
 end;
 $$;
@@ -717,14 +758,15 @@ revoke all on function
   public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text),
-  public.rejoindre_visio(uuid), public.base64url(bytea)
+  public.rejoindre_visio(uuid), public.base64url(bytea),
+  public.assemblee_declaree(jsonb, text, uuid, text), public.assemblees_inscription()
   from public, anon, authenticated;
 grant execute on function
   public.est_valide(), public.est_admin(), public.est_super(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb), public.rejoindre_visio(uuid)
   to authenticated;
-grant execute on function public.version_base() to anon, authenticated;
+grant execute on function public.version_base(), public.assemblees_inscription() to anon, authenticated;
 
 -- =====================================================================
 --  4. RÈGLES PAR LIGNE (Row Level Security)

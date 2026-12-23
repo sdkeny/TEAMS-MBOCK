@@ -114,7 +114,7 @@ function afficherComptes() {
     ];
     return h("div", { class: "adm-row" }, avatar(p.nom, p.id, "lg"),
       h("div", { class: "grow" }, h("b", null, p.nom), etat ? h("span", { class: "pill" + (p.valide === false ? " alerte" : "") }, etat) : null, moiMeme ? h("small", null, " vous") : null,
-        h("div", { class: "adm-sous" }, [p.email, fiche ? `${fiche.ville}, ${paysDe(fiche.ville)}` : "", fiche?.statut, inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "adm-sous" }, [p.email, fiche ? `${fiche.ville}, ${paysDe(fiche.ville)}` : "", fiche?.statut, nomAssemblee(assemblee(fiche?.assemblee_id)), inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
       h("div", { class: "act" }, actions));
   }));
 }
@@ -411,9 +411,33 @@ function ongletAuth(nom) {
   $$("#authTabs .tab").forEach(t => { t.classList.toggle("on", t.dataset.auth === nom); t.setAttribute("aria-pressed", t.dataset.auth === nom); });
   $("#authTabs").hidden = nom === "reset" || nom === "attente";
   $("#attente").hidden = nom !== "attente";
-  if (nom === "signup" && !form(nom).ville.value) remplirVillesDe(form(nom));
+  if (nom === "signup") { if (!form(nom).ville.value) remplirVillesDe(form(nom)); chargerAssembleesInscription(); }
   (nom === "attente" ? $("#attenteVerifier") : $("input", form(nom))).focus();
 }
+/* Inscription : un dirigeant nomme son assemblée, les autres choisissent la leur. */
+let assembleesInscription = null, listeEssayee = false;
+function majInscription() {
+  const f = form("signup"), rep = f.dirigeant.value, oui = rep === "oui", non = rep === "non";
+  $(".si-dirigeant", f).hidden = !oui;
+  $(".si-membre", f).hidden = !non;
+  f.assembleeNom.required = oui;
+  f.statut.required = f.assemblee.required = non;
+  const ici = cleVille(f.ville.value), ordre = a => cleVille(a.ville.replace(/ \(.*\)$/, "")) === ici ? 0 : 1;
+  options(f.assemblee, [[listeEssayee ? "Choisir…" : "Chargement…", ""], ...(assembleesInscription || []).slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]),
+    ["Je n'en ai pas, ou elle n'est pas dans la liste", "aucune"]], f.assemblee.value);
+}
+async function chargerAssembleesInscription() {
+  majInscription();
+  if (assembleesInscription || !sb) return;
+  const { data } = await sb.rpc("assemblees_inscription").then(r => r, () => ({}));
+  assembleesInscription = data || null;                 // échec : nouvel essai à la prochaine ouverture
+  listeEssayee = true;
+  majInscription();
+}
+$$("[name=dirigeant]", form("signup")).forEach(r => r.addEventListener("change", majInscription));
+form("signup").ville.addEventListener("choisie", majInscription);
+form("signup").ville.addEventListener("blur", majInscription);
+form("signup").addEventListener("reset", () => setTimeout(majInscription));
 $("#lock").addEventListener("click", e => {
   const b = e.target.closest("[data-auth]");
   if (!b) return;
@@ -448,7 +472,10 @@ form("signup").addEventListener("submit", e => occupe(e, "Création…", async f
   const infos = await infosDeclarees(f);
   if (infos.erreur) return infos.erreur;
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
-  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...infos, statut: f.statut.value, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
+  const oui = f.dirigeant.value === "oui", assembleeNom = f.assembleeNom.value.trim();
+  if (oui && !assembleeNom) return "Indiquez le nom de votre assemblée.";
+  const declare = oui ? { statut: "Dirigeant d'assemblée", assemblee_nom: assembleeNom } : { statut: f.statut.value, assemblee_id: f.assemblee.value === "aucune" ? "" : f.assemblee.value };
+  const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...infos, ...declare, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
   f.reset();
   remplirVillesDe(f);

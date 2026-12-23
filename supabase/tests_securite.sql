@@ -224,6 +224,28 @@ begin
   if exists (select 1 from public.membres where compte_id = bob) then raise exception 'ÉCHEC : lien de compte falsifiable'; end if;
   perform pg_temp.essai('admin refuse la demande', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
+  -- Assemblée de maison à l'inscription.
+  ins := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'dir@test.invalid',
+    '{"nom":"Dina Dirige","pays":"France","ville":"Lyon","statut":"Dirigeant d''assemblée","assemblee_nom":"  Maison   Dina ","tel":"+33 6 11 22 33 44","accord":true}');
+  select id into asm from public.assemblees where nom = 'Maison Dina' and ville = 'Lyon' and ajoute_par_id = ins;
+  if asm is null or not exists (select 1 from public.membres where compte_id = ins and assemblee_id = asm and statut = 'Dirigeant d''assemblée') then raise exception 'ÉCHEC : assemblée du dirigeant non créée'; end if;
+  if exists (select 1 from public.assemblees_inscription() x where x.id = asm) then raise exception 'ÉCHEC : assemblée d''un compte en attente visible à l''inscription'; end if;
+  perform pg_temp.essai('admin refuse le dirigeant', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
+  if exists (select 1 from public.assemblees where id = asm) then raise exception 'ÉCHEC : l''assemblée d''une demande refusée doit disparaître'; end if;
+  insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values ('Maison Alice', 'Lyon', 'Alice Test', ali) returning id into asm;
+  perform pg_temp.essai('visiteur lit la liste d''inscription', null, 'select * from public.assemblees_inscription()', 'ok');
+  perform pg_temp.essai('visiteur crée une assemblée', null, 'select public.assemblee_declaree(''{}'', ''Lyon'', null, ''x'')', 'refus');
+  ins := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'mb@test.invalid', jsonb_build_object('nom', 'Max Membre', 'pays', 'France', 'ville', 'Lyon', 'statut', 'Membre', 'assemblee_id', asm, 'accord', true));
+  if not exists (select 1 from public.membres where compte_id = ins and assemblee_id = asm) then raise exception 'ÉCHEC : assemblée choisie non reprise'; end if;
+  -- Personne déjà suivie : sa fiche ne change qu'à la validation.
+  insert into public.membres (prenom, nom, ville, statut, ajoute_par, ajoute_par_id) values ('Déjà', 'Suivie', 'Lyon', 'Membre', 'Alice Test', ali);
+  ins := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ds@test.invalid', '{"nom":"Déjà Suivie","pays":"France","ville":"Lyon","statut":"Dirigeant d''assemblée","assemblee_nom":"maison alice","accord":true}');
+  if not exists (select 1 from public.membres where compte_id = ins and statut = 'Membre' and assemblee_id is null) then raise exception 'ÉCHEC : fiche changée avant validation'; end if;
+  perform pg_temp.essai('admin valide la personne déjà suivie', adm, format('select public.definir_acces(%L, true)', ins), 'ok');
+  if not exists (select 1 from public.membres where compte_id = ins and statut = 'Dirigeant d''assemblée' and assemblee_id = asm) then raise exception 'ÉCHEC : déclaration non reprise à la validation'; end if;
   -- « Mes informations » : sa propre fiche seulement.
   perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"+33 6 11 22 33 44","accord":true,"nom":"Faux Nom"}'')', 'ok');
   perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"Jeune converti","tel":"+33 6 99 88 77 66","accord":true,"demenage_le":"2026-09-01","date_conversion":"2019-04-21","annee_conversion":"2019","annee_integration":"2024"}'')', 'ok');

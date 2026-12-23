@@ -116,6 +116,12 @@ a { color: var(--brand); text-underline-offset: 2px; }
 .case b { display: block; font-size: 14px; font-weight: 600; }
 .case small { font-size: 13px; color: var(--muted); }
 .case small.alerte { color: var(--critical-text); }
+.choix { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.choix legend { padding: 0; margin-bottom: 6px; font-size: 13.5px; font-weight: 550; }
+.choix label { flex: 1; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--champ); border-radius: var(--r); cursor: pointer; }
+.choix label:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.choix input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-fond); }
+.si-dirigeant:not([hidden]), .si-membre:not([hidden]) { display: grid; gap: 12px; }
 .consigne, .m-hint { font-size: 13px; color: var(--muted); }
 .err { color: var(--critical-text); font-size: 13.5px; }
 .err:not(:empty) { margin-top: 10px; }
@@ -617,6 +623,8 @@ thead th { color: var(--muted); }
   .dj-piste { grid-row: 2; grid-column: 1 / -1; }
 }
 @media (max-width: 400px) {
+  .panel-head:has(.field.petit) { flex-wrap: wrap; }
+  .panel-head .field.petit { min-width: 0; max-width: 100%; }
   .navlink { font-size: 10px; padding-inline: 0; letter-spacing: -.03em; }      /* sept onglets */
   .top-inner .marque { display: none; }      /* le logo suffit */
 }

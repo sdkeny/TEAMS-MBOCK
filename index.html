@@ -117,8 +117,18 @@
       </div>
       <p class="consigne">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <div class="inp"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
-      <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
-        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option><option value="Dirigeant d'assemblée">Dirigeant d'assemblée de maison</option></select></label>
+      <fieldset class="choix"><legend>Êtes-vous dirigeant d'une assemblée de maison ?</legend>
+        <label><input type="radio" name="dirigeant" value="oui" required> Oui</label>
+        <label><input type="radio" name="dirigeant" value="non"> Non</label></fieldset>
+      <div class="si-dirigeant" hidden>
+        <label class="inp"><span>Nom de votre assemblée</span><input name="assembleeNom" maxlength="80" autocomplete="off" placeholder="ex. Assemblée Béthel"></label>
+        <p class="consigne">Elle sera créée dans la ville indiquée plus haut. N'écrivez pas d'adresse.</p>
+      </div>
+      <div class="si-membre" hidden>
+        <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut">
+          <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
+        <label class="inp"><span>Votre assemblée de maison</span><select name="assemblee"></select></label>
+      </div>
       <label class="inp"><span>Adresse e-mail</span><input name="mail" type="email" autocomplete="email" placeholder="vous@exemple.com" required></label>
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
