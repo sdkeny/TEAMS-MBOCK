@@ -72,7 +72,7 @@ function afficherDonnees() {
   $("#accMail").textContent = moi.email || "";
   $("#accRole").textContent = suisSuper() ? "Administrateur principal" : suisAdmin() ? "Administrateur" : "Membre";
   const fiche = maFiche(), complet = !!fiche?.tel;
-  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, fiche.tel || "téléphone à compléter"].join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
+  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, nomAssemblee(assemblee(fiche.assemblee_id)) && `assemblée ${nomAssemblee(assemblee(fiche.assemblee_id))}`, fiche.tel || "téléphone à compléter"].filter(Boolean).join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
   $("#btnInfos").textContent = complet ? "Modifier mes informations" : "Compléter mes informations";
   $("#btnInfos").classList.toggle("primary", !complet);
   if (!suisAdmin()) return;
@@ -162,6 +162,7 @@ $("#btnInfos").addEventListener("click", async () => {
   if (m) f.pays.value = paysDe(m.ville);
   ouvrirModal("mInfos", "#infosForm [name=pays]");
   await remplirVillesDe(f, m?.ville);
+  remplirAssemblees(f, m?.assemblee_id);
   if (m) {
     f.statut.value = m.statut;                       // « Rétrograde » n'est pas proposé : la personne choisit
     if (f.statut.selectedIndex < 0) f.statut.value = "";
@@ -180,7 +181,7 @@ $("#infosForm").addEventListener("submit", async e => {
   btn.disabled = false;
   if (infos.erreur) { err.textContent = infos.erreur; return; }
   if (!await ecrire(btn, () => sb.rpc("completer_ma_fiche", { infos: { ...infos, statut: f.statut.value, accord: f.accord.checked,
-    demenage_le: f.demenage.value, date_conversion: f.date_conversion.value, annee_conversion: f.annee_conversion.value, annee_integration: f.annee_integration.value } }), ["villes", "membres", "passages"], err)) return;
+    demenage_le: f.demenage.value, assemblee_id: f.assemblee.value, date_conversion: f.date_conversion.value, annee_conversion: f.annee_conversion.value, annee_integration: f.annee_integration.value } }), ["villes", "membres", "passages"], err)) return;
   f.reset();
   if (!$("#mInfos").hidden) ouvrirDonnees();
   toast("Vos informations sont enregistrées.");
@@ -302,11 +303,11 @@ function cellule(v, tel) {
 }
 $("#btnExportCsv").addEventListener("click", () => {
   if (!suisAdmin()) return;
-  const entete = ["Prénom", "Nom", "Ville", "Pays", "Statut", "Téléphone", "E-mail", "Premier contact", "Rencontre avec le Seigneur", "Arrivée dans l'équipe", "Départ de l'équipe", "Villes précédentes", "Accord recueilli le", "Ajouté par", "Contexte", "Sujets de prière en cours", "Sujets exaucés", "Commentaires"];
+  const entete = ["Prénom", "Nom", "Ville", "Pays", "Statut", "Téléphone", "E-mail", "Premier contact", "Rencontre avec le Seigneur", "Arrivée dans l'équipe", "Départ de l'équipe", "Villes précédentes", "Assemblée de maison", "Accord recueilli le", "Ajouté par", "Contexte", "Sujets de prière en cours", "Sujets exaucés", "Commentaires"];
   const lignes = ETAT.membres.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(nomComplet(a), nomComplet(b))).map(m => {
     const p = prieresDe(m.id);
     return [m.prenom, m.nom, m.ville, paysDe(m.ville), m.statut, m.tel, m.email, jour(m.date_rencontre), jour(m.date_conversion) || m.annee_conversion, m.annee_integration, jour(m.parti_le),
-      passagesDe(m.id).map(x => `${x.ville} (${periode(x.annee_debut, x.fin_le)})`).join(" | "), m.consentement_le, m.ajoute_par, m.note,
+      passagesDe(m.id).map(x => `${x.ville} (${periode(x.annee_debut, x.fin_le)})`).join(" | "), nomAssemblee(assemblee(m.assemblee_id)), m.consentement_le, m.ajoute_par, m.note,
       p.filter(x => !x.exauce).map(x => x.texte).join(" | "), p.filter(x => x.exauce).map(x => x.texte).join(" | "), commentairesDe(m.id).length].map((v, i) => cellule(v, i === 5)).join(";");
   });
   telecharger(`fiches-teams-mbock-${aujourdhui()}.csv`, "﻿" + [entete.map(x => cellule(x)).join(";"), ...lignes].join("\r\n"), "text/csv;charset=utf-8");
@@ -314,7 +315,7 @@ $("#btnExportCsv").addEventListener("click", () => {
 /* Droit d'accès : tout ce que l'équipe conserve sur une personne. */
 function exporterFiche(m) {
   const { id, ajoute_par_id, ...fiche } = m;
-  telecharger(`fiche-${norm(nomComplet(m)).replace(/[^a-z0-9]+/g, "-")}.json`, JSON.stringify({ fiche,
+  telecharger(`fiche-${norm(nomComplet(m)).replace(/[^a-z0-9]+/g, "-")}.json`, JSON.stringify({ fiche, assemblee_de_maison: nomAssemblee(assemblee(m.assemblee_id)),
     villes_precedentes: passagesDe(m.id).map(p => ({ ville: p.ville, annee_debut: p.annee_debut, fin_le: p.fin_le })),
     jeunes: m.compte_id ? ETAT.jeune_inscrits.filter(x => x.auteur_id === m.compte_id).map(x => [x, ETAT.temps_jeune.find(j => j.id === x.jeune_id)]).filter(x => x[1]).map(([x, j]) => ({ titre: j.titre, date_debut: j.date_debut, etat: x.etat, partiels: x.partiels, complets: x.complets })) : [],
     commentaires: commentairesDe(m.id).map(c => ({ date: c.cree_le, auteur: c.auteur, texte: c.texte })),
@@ -353,6 +354,7 @@ function annoncer(table, n) {
     membres: () => n.compte_id ? (suisAdmin() && enAttente(ETAT.profils.find(p => p.id === n.compte_id) || {}) ? null : toast(b(nomComplet(n)), ` vient de s'inscrire, ${n.ville}.`)) : toast(b(n.ajoute_par), " a ajouté ", b(nomComplet(n)), `, ${n.ville}.`),
     prieres: () => toast("Nouveau sujet de prière", m ? [" pour ", b(nomComplet(m))] : "", "."),
     commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
+    assemblees: () => toast(b(n.ajoute_par), " a créé l'assemblée de maison ", b(n.nom), `, ${n.ville}.`),
     temps_jeune: () => toast(b(n.ajoute_par), " a défini un jeûne : ", b(n.titre), `, le ${fmtCourt(n.date_debut)}.`),
     sorties: () => toast(b(n.ajoute_par), " a enregistré une sortie, ", b(n.ville), "."),
     retraites: () => toast(b(n.ajoute_par), " a ajouté la retraite ", b(n.titre), "."),

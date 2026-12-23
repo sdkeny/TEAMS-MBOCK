@@ -85,7 +85,7 @@ const villesOuvertes = new Map();      // ville → ouverte ou non, choisi par l
 
 function afficherEffectifs() {
   const vs = villes(), presents = actifs(), partis = ETAT.membres.length - presents.length, parPays = compter(presents, m => paysDe(m.ville));
-  const pays = [...parPays.keys()].sort((a, b) => parPays.get(b) - parPays.get(a) || alpha(a, b));
+  const paysAsm = ETAT.assemblees.map(a => paysDe(a.ville)), pays = [...parPays.keys()].sort((a, b) => parPays.get(b) - parPays.get(a) || alpha(a, b));
   const total = presents.length, fr = parPays.get("France") || 0, st = compter(presents, "statut");
   const anciennes = new Set([...ETAT.passages, ...ETAT.membres.filter(estParti)].map(x => x.ville));       // villes à retrouver même vides
 
@@ -96,7 +96,7 @@ function afficherEffectifs() {
     ["Jeunes convertis", st.get("Jeune converti") || 0, [pluriel(st.get("Rétrograde") || 0, "rétrograde"), partis ? `${nombre(partis)} ${partis > 1 ? "ont" : "a"} quitté l'équipe` : ""].filter(Boolean).join(" · ")]
   ]);
 
-  options($("#cartePays"), [["Monde entier", ""], ...[...new Set(["France", ...pays, cartePays])].filter(Boolean).map(p => [p, p])], cartePays);
+  options($("#cartePays"), [["Monde entier", ""], ...[...new Set(["France", ...pays, ...paysAsm, cartePays])].filter(Boolean).map(p => [p, p])], cartePays);
   options($("#fPays"), [["Tous les pays", ""], ...pays.map(p => [`${p} (${parPays.get(p)})`, p])], filtres.pays);
   options($("#fVille"), [["Toutes les villes", ""], ...vs.filter(v => (v.fiches || anciennes.has(v.nom)) && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${v.fiches})`, v.nom])], filtres.ville);
   options($("#fStatut"), [["Tous les statuts", ""], ...STATUTS.map(x => [x.nom, x.nom]), [PARTI, PARTI]], filtres.statut);
@@ -104,14 +104,21 @@ function afficherEffectifs() {
 
   afficherCarte(vs);
   afficherBarres(vs);
+  afficherAssemblees();
   afficherEvolution();
   afficherParAnnee();
   afficherListe(vs);
 }
 
-/* Onglets : carte, fiches, évolution. */
+/* Onglets : carte, fiches, assemblées, évolution. La même carte montre les personnes ou les assemblées. */
+let carteMode = "carte";
 function ouvrirOnglet(nom) {
-  $$("[data-volet]").forEach(n => { n.hidden = n.dataset.volet !== nom; });
+  $$("[data-volet]").forEach(n => { n.hidden = !n.dataset.volet.split(" ").includes(nom); });
+  if ((nom === "carte" || nom === "assemblees") && nom !== carteMode) {
+    carteMode = nom;
+    $("#carteTitre").textContent = nom === "carte" ? "Carte" : "Carte des assemblées";
+    deplacer(0, 0, 1);
+  }
   $$("#ongletsEffectifs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
 }
 $("#ongletsEffectifs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) ouvrirOnglet(b.dataset.onglet); });
@@ -127,6 +134,91 @@ function voirFiches(choix) {
   $("#ongletsEffectifs").scrollIntoView({ block: "start" });
 }
 const voirVille = ville => voirFiches({ ville });
+
+/* ---------- Assemblées de maison ---------- */
+let assembleesDe = "";                 // ville choisie sur la carte
+function voirAssemblees(ville) { assembleesDe = ville; cacherTip(); afficherAssemblees(); }
+function afficherAssemblees() {
+  const liste = ETAT.assemblees.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(a.nom, b.nom)), sans = actifs().filter(m => !assemblee(m.assemblee_id)).length;
+  if (!liste.some(a => a.ville === assembleesDe)) assembleesDe = "";
+  $("#asmResume").textContent = liste.length ? `${pluriel(liste.length, "assemblée")} dans ${pluriel(new Set(liste.map(a => a.ville)).size, "ville")}. ${sans ? `${pluriel(sans, "personne")} sans assemblée indiquée.` : ""}` : "";
+  $("#asmFiltre").hidden = !assembleesDe;
+  $("#asmFiltre").replaceChildren(h("b", null, assembleesDe), " · ", h("button", { class: "lien", type: "button", onclick: () => voirAssemblees("") }, "Voir toutes les villes"));
+  $("#asmListe").replaceChildren(...(liste.length ? liste.filter(a => !assembleesDe || a.ville === assembleesDe).map(carteAssemblee)
+    : [vide("Aucune assemblée de maison pour l'instant.", btnAjouter("Créer une assemblée", "add-assemblee"))]));
+}
+const detailsOuverts = new Set();
+function carteAssemblee(a) {
+  const gens = membresAssemblee(a.id), chefs = gens.filter(m => m.statut === "Dirigeant d'assemblée"), mienne = maFiche()?.assemblee_id === a.id;
+  const choisir = bouton(mienne ? "La quitter" : "C'est la mienne", "sm", () => {
+    const f = maFiche();
+    if (!f) return informer("Complétez d'abord vos informations", "Cliquez sur votre nom, puis sur « Compléter mes informations » : vous pourrez y choisir votre assemblée.");
+    ecrire(choisir, () => sb.from("membres").update({ assemblee_id: mienne ? null : a.id }).eq("id", f.id), ["membres"]);
+  });
+  const plus = h("details", { class: "chiffres", open: detailsOuverts.has(a.id), ontoggle: e => detailsOuverts[e.target.open ? "add" : "delete"](a.id) }, h("summary", null, pluriel(gens.length, "personne")),
+    gens.map(m => h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) }, avatar(nomComplet(m), m.compte_id), h("span", { class: "main" }, nomComplet(m)), h("span", { class: "right" }, badgeDe(m)))));
+  return h("article", { class: "asm" }, h("div", { class: "asm-tete" },
+    h("div", { class: "grow" }, h("h3", null, a.nom, mienne ? [" ", h("span", { class: "pill" }, "La mienne")] : null),
+      h("div", { class: "sub" }, [a.ville, paysDe(a.ville) !== "France" ? paysDe(a.ville) : "", a.quartier].filter(Boolean).join(" · ")),
+      h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.map(nomComplet).join(", ")}` : "Dirigeant non indiqué")),
+    h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", "Modifier cette assemblée", () => ouvrirAssemblee(a)), btnIcone("supprimer", "Supprimer cette assemblée", async () => {
+      if (await confirmer(`Supprimer « ${a.nom} » ?`, gens.length ? `Les fiches des ${pluriel(gens.length, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
+    })] : null)), gens.length ? plus : h("div", { class: "sub" }, "Personne ne l'a encore choisie."));
+}
+/* Liste des assemblées dans un formulaire : celles de la ville écrite d'abord. */
+function remplirAssemblees(f, valeur = f.assemblee.value) {
+  const ici = cleVille(f.ville.value), ordre = a => cleVille(a.ville) === ici ? 0 : 1;
+  options(f.assemblee, [["Aucune, ou je ne sais pas", ""], ...ETAT.assemblees.slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]), ["Créer une nouvelle assemblée…", "__new"]], assemblee(valeur) ? valeur : "");
+  f._assemblee = f.assemblee.value;
+}
+["membreForm", "infosForm"].forEach(id => {
+  const f = $("#" + id);
+  f.ville.addEventListener("choisie", () => remplirAssemblees(f));
+  f.assemblee.addEventListener("change", () => {
+    if (f.assemblee.value === "__new") ouvrirAssemblee(null, { modal: f.closest(".modal").id, form: f });
+    else f._assemblee = f.assemblee.value;
+  });
+});
+/* Créée depuis une fiche, l'assemblée y revient choisie, sans perdre la saisie. */
+let assembleeEditee = null, retourAssemblee = null;
+function ouvrirAssemblee(a, retour = null) {
+  const f = $("#assembleeForm");
+  f.reset();
+  assembleeEditee = a?.id || null;
+  retourAssemblee = retour;
+  $("#mAssembleeT").textContent = a ? "Modifier l'assemblée" : "Nouvelle assemblée de maison";
+  remplirVilles(f, a ? a.ville : retour ? retour.form.ville.value : "");
+  if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; }
+  $(".err", f).textContent = "";
+  ouvrirModal("mAssemblee", "#assembleeForm [name=nom]");
+}
+function revenirAssemblee(id) {
+  const r = retourAssemblee;
+  retourAssemblee = null;
+  $("#assembleeForm").reset();
+  if (!r) return fermerTout();
+  remplirAssemblees(r.form, id || r.form._assemblee);
+  r.form.dataset.modifie = "1";
+  ouvrirModal(r.modal, `#${r.form.id} [name=assemblee]`);
+}
+$("#assembleeAnnuler").addEventListener("click", () => revenirAssemblee());
+$("#assembleeForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), btn = e.submitter, id = assembleeEditee, nom = f.nom.value.trim().replace(/\s+/g, " ");
+  err.textContent = "";
+  if (!nom) { err.textContent = "Indiquez le nom de l'assemblée."; return; }
+  btn.disabled = true;
+  const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
+  btn.disabled = false;
+  if (choix.erreur) { err.textContent = choix.erreur; return; }
+  if (ETAT.assemblees.some(a => a.id !== id && a.ville === choix.ville && norm(a.nom) === norm(nom))) { err.textContent = `« ${nom} » existe déjà à ${choix.ville} : choisissez-la dans la liste.`; return; }
+  const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim() };
+  const res = await ecrire(btn, () => id ? sb.from("assemblees").update(ligne).eq("id", id).select().single()
+    : sb.from("assemblees").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["villes", "assemblees"], err);
+  if (!res) return;
+  revenirAssemblee(res.data.id);
+  toast(id ? "Assemblée mise à jour." : "Assemblée enregistrée.");
+});
 
 /* ---------- Effectif par ville ---------- */
 function afficherBarres(vs) {
@@ -148,6 +240,8 @@ const zoom = { k: 1, x: 0, y: 0, max: 12, W: 460, H: 460, zone: null };
 
 /* Projection simple (équirectangulaire), cadrée sur le pays choisi ou le monde. */
 function afficherCarte(vs) {
+  const asm = carteMode === "assemblees";
+  if (asm) { const nb = compter(ETAT.assemblees, "ville"); vs = vs.map(v => ({ ...v, fiches: nb.get(v.nom) || 0, effectif: 0 })).sort((a, b) => b.fiches - a.fiches); }
   const svg = $("#mapSvg"), cible = MONDE.pays.find(p => p[0] === cartePays);
   let [o, su, e, n] = cible ? cible[1] : [-170, -56, 180, 78];
   const manque = Math.max(0, 1.2 - Math.max(e - o, n - su)) / 2;          // très petits pays (Monaco…)
@@ -182,8 +276,8 @@ function afficherCarte(vs) {
   const max = Math.max(1, ...places.map(v => v.fiches));
   const pts = places.map(v => ({ v, x: px(v.lon), y: py(v.lat), r: (cible ? 4 : 3) + Math.sqrt(v.fiches / max) * (cible ? 16 : 9) }));
   pts.forEach(p => bulles.append(avecTip(s("circle", { class: "bubble", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: p.r.toFixed(1) }), p.v.nom,
-    [["Fiches", nombre(p.v.fiches)], ...(p.v.effectif ? [["Recensés", nombre(p.v.effectif)]] : [])])));
-  $$(".bubble", bulles).forEach((c, i) => c.addEventListener("click", () => cible ? voirVille(pts[i].v.nom) : voirPays(pts[i].v.pays)));
+    [[asm ? "Assemblées" : "Fiches", nombre(p.v.fiches)], ...(p.v.effectif ? [["Recensés", nombre(p.v.effectif)]] : [])])));
+  $$(".bubble", bulles).forEach((c, i) => c.addEventListener("click", () => cible ? (asm ? voirAssemblees : voirVille)(pts[i].v.nom) : voirPays(pts[i].v.pays)));
   /* Étiquettes : les plus grandes villes d'abord, autour de leur bulle, jamais l'une sur l'autre. */
   const touche = b => noms.some(a => b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y)
     || pts.some(p => p !== b.p && b.x < p.x + p.r * .8 && b.x + b.w > p.x - p.r * .8 && b.y < p.y + p.r * .8 && b.y + b.h > p.y - p.r * .8);
@@ -198,8 +292,8 @@ function afficherCarte(vs) {
   });
   const hors = ici.filter(v => !places.includes(v));
   const nb = somme(ici, "fiches"), lieu = cible ? cartePays : "Monde entier";
-  $("#carteResume").textContent = nb ? `${lieu} : ${pluriel(nb, "fiche")}, ${pluriel(ici.length, "ville")}.` : `${lieu} : aucune fiche pour l'instant.`;
-  $("#carteConseil").textContent = !cible ? "Cliquez sur un pays pour l'agrandir." : places.length ? "Cliquez sur une ville pour voir ses fiches." : "";
+  $("#carteResume").textContent = nb ? `${lieu} : ${pluriel(nb, asm ? "assemblée" : "fiche")}, ${pluriel(ici.length, "ville")}.` : `${lieu} : aucune ${asm ? "assemblée" : "fiche"} pour l'instant.`;
+  $("#carteConseil").textContent = !cible ? "Cliquez sur un pays pour l'agrandir." : places.length ? `Cliquez sur une ville pour voir ses ${asm ? "assemblées" : "fiches"}.` : "";
   $("#carteNote").textContent = hors.length ? `Position inconnue, non placées sur la carte : ${hors.map(v => `${v.nom} (${v.fiches})`).join(", ")}.` : "";
 }
 /* Cadre la carte sur un pays (« » = le monde) et montre ses villes à côté. */
@@ -477,7 +571,7 @@ function ouvrirFiche(id) {
   $("#dBody").replaceChildren(
     h("dl", { class: "meta-list" }, ligne("Statut", statut),
       ligne("Téléphone", coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne("E-mail", coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
-      ligne("Rencontre avec le Seigneur", rencontreSeigneur(m)), ligne("Arrivée dans l'équipe", m.annee_integration), m.parti_le ? ligne("Départ de l'équipe", fmtDate(m.parti_le)) : null,
+      ligne("Assemblée de maison", nomAssemblee(assemblee(m.assemblee_id))), ligne("Rencontre avec le Seigneur", rencontreSeigneur(m)), ligne("Arrivée dans l'équipe", m.annee_integration), m.parti_le ? ligne("Départ de l'équipe", fmtDate(m.parti_le)) : null,
       ligne("Premier contact", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
       ligne("Accord", m.consentement ? `Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? ` par ${m.consentement_par}` : ""}` : "Non recueilli"),
       inscrit(m) ? ligne("Origine", "Inscription sur le site") : ligne("Ajouté par", m.ajoute_par)),
@@ -536,10 +630,10 @@ $$("[data-annee]").forEach(n => { n.min = 1900; n.max = new Date().getFullYear()
 function majDemenagement() {
   const f = $("#membreForm"), change = !!ficheEditee && !!f.ville.value.trim() && villeExacte(f)?.ville !== ficheEditee.ville;
   $("#champDemenage").hidden = !change;
-  if (change) $("#demenageNote").textContent = `Avec une date, le passage à ${ficheEditee.ville} reste noté. Laissez vide si c'est une simple correction.`;
+  if (change) $("#demenageNote").textContent = `Avec une date, le passage à ${ficheEditee.ville} reste noté. Laissez vide si c'est une simple correction. Pensez aussi à changer l'assemblée de maison.`;
   else f.demenage.value = "";
 }
-["membreForm", "passageForm", "sortieForm"].forEach(id => lierVilleLibre($("#" + id)));
+["membreForm", "passageForm", "sortieForm", "assembleeForm"].forEach(id => lierVilleLibre($("#" + id)));
 ["input", "choisie"].forEach(e => $("#membreForm").ville.addEventListener(e, majDemenagement));
 /* Date complète connue : l'année suit. */
 ["membreForm", "infosForm"].forEach(id => {
@@ -559,10 +653,11 @@ function ouvrirMembre(m) {
   ficheEditee = m;
   $("#mMembreT").textContent = m ? `Modifier ${nomComplet(m)}` : "Nouvelle fiche";
   remplirVilles(f, m ? m.ville : filtres.ville);
-  options($(".statut-choice", f), ["Jeune converti", "Membre", "Rétrograde"].map(x => [x, x]));
+  options($(".statut-choice", f), ["Jeune converti", "Membre", "Dirigeant d'assemblée", "Rétrograde"].map(x => [x === "Dirigeant d'assemblée" ? x + " de maison" : x, x]));
   f.statut.value = m ? m.statut : "Jeune converti";
   f.demenage.max = aujourdhui();
   if (m) f.parti_le.value = jour(m.parti_le);
+  remplirAssemblees(f, m?.assemblee_id);
   if (m) f.nomComplet.value = nomComplet(m);
   if (m) ["tel", "email", "note", "date_conversion", "annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
   $("#champPriere").hidden = !!m;
@@ -580,7 +675,7 @@ $("#membreForm").addEventListener("submit", async e => {
   const perso = { nom, tel: g("tel"), email: g("email"), note: g("note"), ...seigneur };
   /* La phrase au-dessus du bouton vaut confirmation de l'accord ; un prénom seul n'en demande pas. */
   const accord = !!m?.consentement || Object.values(perso).some(Boolean) || (!m && !!g("priere"));
-  const saisie = { ...perso, prenom, statut: g("statut"), consentement: accord,
+  const saisie = { ...perso, prenom, statut: g("statut"), consentement: accord, assemblee_id: f.assemblee.value || null,
     annee_integration: entier(g("annee_integration")) || null, parti_le: g("parti_le") || null };
   if (!saisie.prenom) { err.textContent = "Indiquez le prénom et le nom."; return; }
   if (saisie.parti_le && saisie.annee_integration > Number(saisie.parti_le.slice(0, 4))) { err.textContent = "Le départ de l'équipe ne peut pas précéder l'arrivée."; return; }

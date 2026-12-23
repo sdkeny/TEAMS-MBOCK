@@ -19,16 +19,17 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 12;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 13;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
+  { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
   { nom: "Membre",         couleur: "var(--st-membre)" },
   { nom: "Jeune converti", couleur: "var(--st-converti)" },
   { nom: "Rétrograde",     couleur: "var(--st-retrograde)" }
 ];
 const PARTI = "A quitté l'équipe";     // ce n'est pas un statut : la fiche porte une date de départ
 const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Évangélisation", retraites: "Retraites", reunions: "Réunions" };
-const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits"];
+const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits", "assemblees"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
 /* ======================= Outils ======================= */
@@ -110,7 +111,7 @@ function oublierPhotosProfil() {
   photosProfil.forEach(url => url && URL.revokeObjectURL(url));
   photosProfil.clear();
 }
-const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[1]).couleur;
+const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[2]).couleur;
 
 /* Créneau de prière : durée réelle, même après minuit ou un changement d'heure. */
 function creneau(date, debut, fin) {
@@ -182,6 +183,9 @@ const membre = id => ETAT.membres.find(m => m.id === id) || null;
 const estParti = m => !!m.parti_le && jour(m.parti_le) <= aujourdhui();
 const actifs = () => ETAT.membres.filter(m => !estParti(m));
 const passagesDe = id => ETAT.passages.filter(p => p.membre_id === id).sort(recent("fin_le"));
+const assemblee = id => ETAT.assemblees.find(a => a.id === id) || null;
+const membresAssemblee = id => actifs().filter(m => m.assemblee_id === id).sort((a, b) => alpha(nomComplet(a), nomComplet(b)));
+const nomAssemblee = a => a ? `${a.nom}, ${a.ville}` : "";
 const paysDe = ville => ETAT.villes.find(v => v.nom === ville)?.pays || "France";
 
 function compter(liste, cle) {
@@ -194,7 +198,7 @@ function compter(liste, cle) {
    « fiches » ne compte pas les personnes qui ont quitté l'équipe. */
 function villes() {
   const nb = compter(actifs(), "ville"), connues = new Set(ETAT.villes.map(v => v.nom));
-  return [...ETAT.villes, ...[...new Set([...ETAT.membres, ...ETAT.passages].map(x => x.ville))].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
+  return [...ETAT.villes, ...[...new Set([...ETAT.membres, ...ETAT.passages, ...ETAT.assemblees].map(x => x.ville))].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
     .map(v => ({ ...v, pays: v.pays || "France", fiches: nb.get(v.nom) || 0 }))
     .sort((a, b) => b.fiches - a.fiches || (b.effectif || 0) - (a.effectif || 0) || alpha(a.nom, b.nom));
 }
@@ -316,6 +320,7 @@ function fermerTout() {
 /* Une fermeture par mégarde (Échap, clic à côté) ne doit pas perdre une saisie. */
 async function fermerSiPossible() {
   if (!$("#mQuestion").hidden) return repondre(null);
+  if (!$("#mAssemblee").hidden && retourAssemblee) return revenirAssemblee();
   const f = $$(".modal form").find(x => !x.closest(".modal").hidden);
   if (f?.dataset.modifie && !await confirmer("Abandonner la saisie ?", "Ce que vous avez écrit dans ce formulaire sera perdu.", "Abandonner")) return;
   fermerTout();
@@ -567,7 +572,7 @@ $(".evitement").addEventListener("click", e => { e.preventDefault(); $("#contenu
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-goto]"); if (g) allerVers(g.dataset.goto);
   const a = e.target.closest("[data-action]"); if (!a) return;
-  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null), "add-reunion": () => ouvrirReunion(null), "add-jeune": () => ouvrirJeune(null),
+  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null), "add-reunion": () => ouvrirReunion(null), "add-jeune": () => ouvrirJeune(null), "add-assemblee": () => ouvrirAssemblee(null),
      "data": ouvrirDonnees, "rgpd": () => ouvrirModal("mRgpd") })[a.dataset.action]?.();
 });
 $("#btnTheme").addEventListener("click", () => {

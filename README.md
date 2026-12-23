@@ -30,10 +30,11 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Lire les données | | ✓ | ✓ | ✓ |
 | Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
+| Créer une assemblée de maison, choisir la sienne | | ✓ | ✓ | ✓ |
 | Rejoindre un jeûne et faire son compte rendu | | ✓ | ✓ | ✓ |
 | Définir, modifier ou supprimer un jeûne | | | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
-| Modifier ou supprimer une sortie, une retraite, une réunion | | les siennes | ✓ | ✓ |
+| Modifier ou supprimer une sortie, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Saisir les heures et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
@@ -42,7 +43,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 À l'inscription, la personne indique son pays, sa ville, son téléphone et son statut : sa fiche est créée
 et comptée sur la carte aussitôt. Si un administrateur refuse la demande, la fiche est effacée.
 
-Trois statuts : Jeune converti, Membre, Rétrograde. Quitter l'équipe n'est pas un statut : on note la date de départ sur la fiche,
+Quatre statuts : Jeune converti, Membre, Dirigeant d'assemblée (de maison), Rétrograde. Aucun ne donne de droit sur le site. Quitter l'équipe n'est pas un statut : on note la date de départ sur la fiche,
 qui garde son statut mais ne compte plus dans les effectifs.
 
 Une personne a une seule fiche. Quand elle déménage, on change sa ville en donnant la date : l'ancienne ville garde la trace de son passage.

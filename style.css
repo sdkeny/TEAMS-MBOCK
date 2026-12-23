@@ -20,7 +20,7 @@
   --ink: #10242a; --ink-2: #3b5157; --muted: #546a70;
   --grid: #e2eaea; --axis: #b4c6c9; --border: #d5e0e1; --champ: #7d9297;
   --brand: #0b6b7a; --brand-hover: #084f5b; --brand-fond: #0b6b7a; --brand-soft: #dcf0f1; --brand-deep: #0a4450;
-  --st-membre: #0e7c8c; --j-partiel: #c28100; --j-complet: #0080a0; --st-converti: #5468d4; --st-retrograde: #d2493f;
+  --st-membre: #0e7c8c; --st-dirigeant: #c28100; --j-partiel: #c28100; --j-complet: #0080a0; --st-converti: #5468d4; --st-retrograde: #d2493f;
   --mer: #e3eef1; --terre: #f9fbfb; --terre-trait: #cbdadc; --terre-active: #c3e2e5;
   --good: #1b8a4b; --good-text: #14693a; --warning: #d99a0b; --critical: #c23434; --critical-text: #a92828; --critical-soft: #fbe9e9;
   --ombre: 0 18px 50px rgba(8, 36, 43, .24);
@@ -36,7 +36,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
+  --st-membre: #3db0c0; --st-dirigeant: #e8b03a; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -49,7 +49,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
+  --st-membre: #3db0c0; --st-dirigeant: #e8b03a; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -319,6 +319,14 @@ a { color: var(--brand); text-underline-offset: 2px; }
 .b-val small { font-size: 13px; font-weight: 450; color: var(--muted); }
 .barres .muted-line { padding-left: 8px; }
 
+/* Assemblées de maison */
+.asm-liste { max-height: 520px; overflow-y: auto; }
+.asm-filtre { margin-bottom: 8px; font-size: 14px; }
+.asm { padding: 13px 0; border-top: 1px solid var(--grid); }
+.asm-tete { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.asm-tete .grow { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.asm h3 { font-size: 16px; }
+.asm .sub { font-size: 13.5px; color: var(--muted); }
 /* Diagramme des jeûnes */
 .dj-legende { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 4px 0 12px; font-size: 14px; }
 .dj-legende i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; }
@@ -574,7 +582,8 @@ thead th { color: var(--muted); }
   .hero-sub { font-size: 15.5px; }
   .hero-carte { display: none; }
   .onglets { display: flex; }
-  .onglets button { flex: 1; padding: 6px 4px; }
+  .onglets button { flex: 1 1 auto; padding: 6px 4px; font-size: 14px; }
+  .onglets .ico { display: none; }
   .city-body { padding-left: 0; }
   .field.large { flex-basis: 100%; }
   .filters .field:not(.large) { flex: 1 1 140px; }

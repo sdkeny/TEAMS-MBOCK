@@ -118,12 +118,12 @@
       <p class="consigne">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <div class="inp"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
-        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
+        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option><option value="Dirigeant d'assemblée">Dirigeant d'assemblée de maison</option></select></label>
       <label class="inp"><span>Adresse e-mail</span><input name="mail" type="email" autocomplete="email" placeholder="vous@exemple.com" required></label>
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
       <label class="case"><input name="accord" type="checkbox" required>
-        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison. La carte affiche un total par ville.</small></span></label>
       <p class="lock-intro">Un administrateur validera votre demande avant l'ouverture de votre accès.</p>
       <div class="err" role="alert"></div>
       <button class="btn primary lock-go" type="submit">Créer mon compte</button>
@@ -232,12 +232,13 @@
     <div class="onglets" id="ongletsEffectifs" role="group" aria-label="Affichage des effectifs">
       <button type="button" data-onglet="carte" aria-pressed="true"><svg class="ico"><use href="#i-lieu"/></svg>Carte</button>
       <button type="button" data-onglet="fiches" aria-pressed="false"><svg class="ico"><use href="#i-effectifs"/></svg>Fiches</button>
+      <button type="button" data-onglet="assemblees" aria-pressed="false"><svg class="ico"><use href="#i-accueil"/></svg>Assemblées</button>
       <button type="button" data-onglet="evolution" aria-pressed="false"><svg class="ico"><use href="#i-courbe"/></svg>Évolution</button>
     </div>
 
-    <section class="grid-2 carte-villes" data-volet="carte">
+    <section class="grid-2 carte-villes" data-volet="carte assemblees">
       <div class="panel">
-        <div class="panel-head"><h2>Carte</h2>
+        <div class="panel-head"><h2 id="carteTitre">Carte</h2>
           <label class="field petit"><svg class="ico"><use href="#i-monde"/></svg><select id="cartePays" aria-label="Zone affichée sur la carte"></select></label></div>
         <div class="map" id="carteCadre" tabindex="0" role="group" aria-label="Carte. Touches plus et moins pour zoomer, flèches pour se déplacer, zéro pour revenir à la vue entière.">
           <svg id="mapSvg" role="img" aria-label="Carte des effectifs. Les mêmes chiffres figurent dans la liste des villes."></svg>
@@ -252,10 +253,16 @@
         <p class="carte-resume" role="status"><b id="carteResume"></b> <span id="carteConseil"></span></p>
         <p class="panel-sub" id="carteNote"></p>
       </div>
-      <div class="panel">
+      <div class="panel" data-volet="carte">
         <div class="panel-head"><h2>Effectif par ville</h2></div>
         <p class="panel-sub">Fiches enregistrées, et effectif recensé quand il est connu. Choisissez une ville pour voir ses fiches.</p>
         <ul class="barres" id="barresVilles"></ul>
+      </div>
+      <div class="panel" data-volet="assemblees" hidden>
+        <div class="panel-head"><h2>Assemblées de maison</h2><button class="btn sm" type="button" data-action="add-assemblee"><svg class="ico"><use href="#i-plus"/></svg>Créer</button></div>
+        <p class="panel-sub" id="asmResume"></p>
+        <p class="asm-filtre" id="asmFiltre" hidden></p>
+        <div class="asm-liste" id="asmListe"></div>
       </div>
     </section>
 
@@ -456,6 +463,7 @@
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp full" id="champDemenage" hidden><span>Date du déménagement</span><input name="demenage" type="date" aria-describedby="demenageNote"><small class="consigne" id="demenageNote"></small></label>
       <label class="inp full"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
+      <label class="inp full"><span>Assemblée de maison</span><select name="assemblee"></select></label>
       <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
       <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <label class="inp"><span>Année d'arrivée dans l'équipe</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
@@ -512,6 +520,26 @@
     <div class="err" role="alert"></div>
     <div class="modal-foot">
       <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- ======================= Assemblée de maison ======================= -->
+<div class="modal" id="mAssemblee" role="dialog" aria-modal="true" aria-labelledby="mAssembleeT" hidden>
+  <h2 id="mAssembleeT">Nouvelle assemblée de maison</h2>
+  <form id="assembleeForm">
+    <div class="form-grid">
+      <label class="inp full"><span>Nom de l'assemblée</span><input name="nom" required maxlength="80" autocomplete="off" placeholder="ex. Assemblée Béthel"></label>
+      <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees6"></label>
+            <ul id="villesTrouvees6" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
+      <label class="inp"><span>Quartier (facultatif)</span><input name="quartier" maxlength="80" autocomplete="off"></label>
+      <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <p class="consigne full">N'écrivez pas l'adresse exacte : c'est le domicile de quelqu'un.</p>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" id="assembleeAnnuler">Annuler</button>
       <button class="btn primary" type="submit">Enregistrer</button>
     </div>
   </form>
@@ -672,14 +700,15 @@
             <ul id="villesTrouvees2" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <p class="consigne full">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <label class="inp full"><span>Votre statut dans l'équipe</span><select name="statut" required>
-        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
+        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option><option value="Dirigeant d'assemblée">Dirigeant d'assemblée de maison</option></select></label>
+      <label class="inp full"><span>Assemblée de maison</span><select name="assemblee"></select></label>
       <label class="inp full" id="infosDemenage" hidden><span>Si vous changez de ville : depuis quand ?</span><input name="demenage" type="date"></label>
       <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
       <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <label class="inp full"><span>Arrivée dans l'équipe (facultatif)</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee></label>
       <div class="inp full"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="case full"><input name="accord" type="checkbox" required>
-        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison. La carte affiche un total par ville.</small></span></label>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
@@ -709,8 +738,8 @@
     <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
-    son e-mail, la date et le contexte de la rencontre, son statut, la date de sa rencontre avec le Seigneur, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe et ses comptes rendus, la date de sa dernière connexion
+    son e-mail, la date et le contexte de la rencontre, son statut, son assemblée de maison, la date de sa rencontre avec le Seigneur, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, son assemblée de maison, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe et ses comptes rendus, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

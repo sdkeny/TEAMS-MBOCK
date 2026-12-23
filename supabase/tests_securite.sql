@@ -36,7 +36,7 @@ do $$
 declare
   sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
   bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
-  fiche uuid; sortie uuid; reunion uuid; jeune uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
+  fiche uuid; sortie uuid; reunion uuid; jeune uuid; asm uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
 begin
   update public.profils set role = 'membre' where role <> 'membre';
   delete from public.parametres where cle in ('validation_comptes', 'test');
@@ -58,12 +58,13 @@ begin
   insert into public.passages (membre_id, ville, fin_le, ajoute_par, ajoute_par_id) values (fiche, 'Nice', '2024-06-01', 'Alice Test', ali);
   insert into public.temps_jeune (titre, date_debut, ajoute_par, ajoute_par_id) values ('x', current_date, 'Alice Test', ali) returning id into jeune;
   insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (jeune, 'Alice Test', ali);
+  insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values ('Maison Test', 'Lyon', 'Alice Test', ali) returning id into asm;
   insert into public.objectifs (nom) values ('x');
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
   -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
-  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits'] loop
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
     perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
@@ -130,6 +131,17 @@ begin
   perform pg_temp.essai('année de conversion sans accord', bob, format('update public.membres set annee_conversion = 2020 where id = %L', fiche), 'refus');
   perform pg_temp.essai('date de conversion sans accord', bob, format('update public.membres set date_conversion = ''2020-05-01'' where id = %L', fiche), 'refus');
   perform pg_temp.essai('ancien statut', bob, format('update public.membres set statut = ''Nouveau'' where id = %L', fiche), 'refus');
+
+  -- Assemblées de maison : chacun peut en créer une et choisir la sienne.
+  perform pg_temp.essai('créer une assemblée', bob, format('insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values (''Maison Bob'', ''Lyon'', ''Alice Test'', %L)', ali), 'ok');
+  if not exists (select 1 from public.assemblees where nom = 'Maison Bob' and ajoute_par_id = bob) then raise exception 'ÉCHEC : assemblée mal signée'; end if;
+  perform pg_temp.essai('créer deux fois la même', bob, 'insert into public.assemblees (nom, ville, ajoute_par) values (''maison bob'', ''Lyon'', ''x'')', 'refus');
+  perform pg_temp.essai('compte en attente crée une assemblée', att, 'insert into public.assemblees (nom, ville, ajoute_par) values (''x'', ''Lyon'', ''x'')', 'refus');
+  perform pg_temp.essai('modifier l''assemblée d''un autre', bob, format('update public.assemblees set nom = ''pirate'' where id = %L', asm), 'rien');
+  perform pg_temp.essai('supprimer l''assemblée d''un autre', bob, format('delete from public.assemblees where id = %L', asm), 'rien');
+  perform pg_temp.essai('choisir une assemblée, dirigeant', bob, format('update public.membres set assemblee_id = %L, statut = ''Dirigeant d''''assemblée'' where id = %L', asm, fiche), 'ok');
+  perform pg_temp.essai('admin supprime une assemblée', adm, format('delete from public.assemblees where id = %L', asm), 'ok');
+  if not exists (select 1 from public.membres where id = fiche and assemblee_id is null) then raise exception 'ÉCHEC : fiche perdue avec son assemblée'; end if;
 
   -- Jeûne : chacun participe pour lui-même.
   perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');

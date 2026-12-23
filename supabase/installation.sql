@@ -47,7 +47,7 @@ create table if not exists public.membres (
   nom             text not null,
   ville           text not null,
   statut          text not null default 'Jeune converti'
-                  check (statut in ('Jeune converti', 'Membre', 'Rétrograde')),
+                  check (statut in ('Jeune converti', 'Membre', 'Dirigeant d''assemblée', 'Rétrograde')),
   tel             text not null default '',
   email           text not null default '',
   date_rencontre  date not null default current_date,
@@ -78,7 +78,21 @@ alter table public.membres drop constraint if exists membres_statut_check;
 update public.membres set statut = case statut when 'À relancer' then 'Rétrograde' else 'Jeune converti' end
  where statut in ('Nouveau', 'En intégration', 'À relancer');
 alter table public.membres alter column statut set default 'Jeune converti';
-alter table public.membres add constraint membres_statut_check check (statut in ('Jeune converti', 'Membre', 'Rétrograde'));
+alter table public.membres add constraint membres_statut_check check (statut in ('Jeune converti', 'Membre', 'Dirigeant d''assemblée', 'Rétrograde'));
+
+-- Assemblées de maison. Pas d'adresse : la ville, et au plus le quartier.
+create table if not exists public.assemblees (
+  id             uuid primary key default gen_random_uuid(),
+  nom            text not null check (trim(nom) <> ''),
+  ville          text not null,
+  quartier       text not null default '',
+  ajoute_par     text not null,
+  ajoute_par_id  uuid references auth.users on delete set null,
+  cree_le        timestamptz not null default now()
+);
+create unique index if not exists idx_assemblees_nom on public.assemblees (lower(nom), ville);
+alter table public.membres add column if not exists assemblee_id uuid references public.assemblees on delete set null;
+create index if not exists idx_membres_assemblee on public.membres (assemblee_id);
 
 -- Villes où la personne était avant : l'ancienne ville garde la trace de son passage.
 create table if not exists public.passages (
@@ -254,7 +268,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 12 $$;
+returns integer language sql stable set search_path = '' as $$ select 13 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -293,7 +307,7 @@ declare
 begin
   if complet = '' then return; end if;
   if v_tel !~ '^\+[0-9 ]{7,29}$' then v_tel := ''; end if;
-  if v_statut is null or v_statut not in ('Jeune converti', 'Membre') then v_statut := 'Jeune converti'; end if;
+  if v_statut is null or v_statut not in ('Jeune converti', 'Membre', 'Dirigeant d''assemblée') then v_statut := 'Jeune converti'; end if;
 
   trouvee := public.ville_declaree(infos);
   if trouvee is null then return; end if;
@@ -323,7 +337,7 @@ declare
 begin
   if not public.est_valide() then raise exception 'Compte non validé.'; end if;
   if coalesce(infos->>'accord', '') <> 'true' then raise exception 'Votre accord est nécessaire pour enregistrer ces informations.'; end if;
-  if coalesce(infos->>'statut', '') not in ('Jeune converti', 'Membre') then raise exception 'Choisissez votre statut.'; end if;
+  if coalesce(infos->>'statut', '') not in ('Jeune converti', 'Membre', 'Dirigeant d''assemblée') then raise exception 'Choisissez votre statut.'; end if;
   if coalesce(infos->>'tel', '') !~ '^\+[0-9 ]{7,29}$' then raise exception 'Indiquez votre numéro de téléphone avec son indicatif.'; end if;
   lieu := public.ville_declaree(infos);
   if lieu is null then raise exception 'Indiquez votre pays et votre ville.'; end if;
@@ -338,6 +352,7 @@ begin
   update public.membres set ville = lieu, statut = infos->>'statut', tel = infos->>'tel', maj_le = now(),
     -- Date de déménagement : seulement si la ville change (voir noter_passage).
     ville_depuis      = case when ville <> lieu then coalesce(nullif(infos->>'demenage_le', '')::date, ville_depuis) else ville_depuis end,
+    assemblee_id      = case when infos ? 'assemblee_id'      then nullif(infos->>'assemblee_id', '')::uuid         else assemblee_id end,
     date_conversion   = case when infos ? 'date_conversion'   then nullif(infos->>'date_conversion', '')::date      else date_conversion end,
     annee_conversion  = case when infos ? 'annee_conversion'  then nullif(infos->>'annee_conversion', '')::integer  else annee_conversion end,
     annee_integration = case when infos ? 'annee_integration' then nullif(infos->>'annee_integration', '')::integer else annee_integration end,
@@ -451,7 +466,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','passages','sorties','retraites','reunions','temps_jeune'] loop
+  foreach t in array array['membres','assemblees','passages','sorties','retraites','reunions','temps_jeune'] loop
     execute format('drop trigger if exists a_signer on public.%I', t);
     execute format('create trigger a_signer before insert or update on public.%I for each row execute function public.signer(''ajoute_par'')', t);
   end loop;
@@ -650,7 +665,7 @@ begin
     raise exception 'Réservé aux administrateurs.';
   end if;
   perform set_config('mbock.import', 'oui', true);
-  foreach t in array array['villes','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits'] loop
+  foreach t in array array['villes','assemblees','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits'] loop
     if jsonb_typeof(donnees->t) is distinct from 'array' then continue; end if;
     for ligne in select * from jsonb_array_elements(donnees->t) loop
       foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id','compte_id'] loop
@@ -660,6 +675,9 @@ begin
       end loop;
       if t = 'membres' and ligne->>'statut' in ('Nouveau', 'En intégration', 'À relancer') then      -- sauvegarde d'avant la version 9
         ligne := jsonb_set(ligne, '{statut}', case ligne->>'statut' when 'À relancer' then '"Rétrograde"'::jsonb else '"Jeune converti"'::jsonb end);
+      end if;
+      if t = 'membres' and ligne->>'assemblee_id' is not null and not exists (select 1 from public.assemblees where id::text = ligne->>'assemblee_id') then
+        ligne := jsonb_set(ligne, '{assemblee_id}', 'null');
       end if;
       select string_agg(quote_ident(column_name), ', ') into cols
         from information_schema.columns
@@ -685,12 +703,12 @@ grant usage on schema public to anon, authenticated;
 revoke all on
   public.profils, public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees
   from anon, authenticated;
 grant select, insert, update, delete on
   public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees
   to authenticated;
 grant select, update (nom, role) on public.profils to authenticated;
 
@@ -716,7 +734,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees'] loop
     execute format('alter table public.%I enable row level security', t);
     -- Tout compte validé peut lire toutes les tables.
     execute format('drop policy if exists %I on public.%I', t || '_lecture', t);
@@ -746,7 +764,7 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits'] loop
+  foreach t in array array['membres','assemblees','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
   end loop;
@@ -798,6 +816,12 @@ drop policy if exists reunions_suppr on public.reunions;
 create policy reunions_suppr on public.reunions for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 
+drop policy if exists assemblees_maj on public.assemblees;
+create policy assemblees_maj on public.assemblees for update to authenticated
+  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+drop policy if exists assemblees_suppr on public.assemblees;
+create policy assemblees_suppr on public.assemblees for delete to authenticated
+  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 drop policy if exists passages_suppr on public.passages;
 create policy passages_suppr on public.passages for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
@@ -826,7 +850,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception
