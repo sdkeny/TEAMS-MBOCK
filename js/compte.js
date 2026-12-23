@@ -474,7 +474,7 @@ form("signup").addEventListener("submit", e => occupe(e, "Création…", async f
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
   const oui = f.dirigeant.value === "oui", assembleeNom = f.assembleeNom.value.trim();
   if (oui && !assembleeNom) return "Indiquez le nom de votre assemblée.";
-  const declare = oui ? { statut: "Dirigeant d'assemblée", assemblee_nom: assembleeNom } : { statut: f.statut.value, assemblee_id: f.assemblee.value === "aucune" ? "" : f.assemblee.value };
+  const declare = oui ? { statut: "Dirigeant d'assemblée", assemblee_nom: assembleeNom, assemblee_annee: f.assembleeAnnee.value } : { statut: f.statut.value, assemblee_id: f.assemblee.value === "aucune" ? "" : f.assemblee.value };
   const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...infos, ...declare, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
   f.reset();

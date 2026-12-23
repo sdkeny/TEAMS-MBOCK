@@ -139,6 +139,7 @@ const voirVille = ville => voirFiches({ ville });
 let assembleesDe = "";                 // ville choisie sur la carte
 function voirAssemblees(ville) { assembleesDe = ville; cacherTip(); afficherAssemblees(); }
 function afficherAssemblees() {
+  evolutionAssemblees();
   const liste = ETAT.assemblees.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(a.nom, b.nom)), sans = actifs().filter(m => !assemblee(m.assemblee_id)).length;
   if (!liste.some(a => a.ville === assembleesDe)) assembleesDe = "";
   $("#asmResume").textContent = liste.length ? `${pluriel(liste.length, "assemblée")} dans ${pluriel(new Set(liste.map(a => a.ville)).size, "ville")}. ${sans ? `${pluriel(sans, "personne")} sans assemblée indiquée.` : ""}` : "";
@@ -146,6 +147,19 @@ function afficherAssemblees() {
   $("#asmFiltre").replaceChildren(h("b", null, assembleesDe), " · ", h("button", { class: "lien", type: "button", onclick: () => voirAssemblees("") }, "Voir toutes les villes"));
   $("#asmListe").replaceChildren(...(liste.length ? liste.filter(a => !assembleesDe || a.ville === assembleesDe).map(carteAssemblee)
     : [vide("Aucune assemblée de maison pour l'instant.", btnAjouter("Créer une assemblée", "add-assemblee"))]));
+}
+/* Assemblées par année de création, jusqu'à l'année en cours. */
+function evolutionAssemblees() {
+  const datees = ETAT.assemblees.filter(a => a.annee_creation), compte = compter(datees, "annee_creation"), sans = ETAT.assemblees.length - datees.length, data = [];
+  if (datees.length) {
+    const max = Math.max(new Date().getFullYear(), ...compte.keys()), debut = Math.max(Math.min(...compte.keys()), max - 60);
+    let val = datees.filter(a => a.annee_creation < debut).length;
+    for (let y = debut; y <= max; y++) data.push({ annee: y, nb: compte.get(y) || 0, val: (val += compte.get(y) || 0) });
+  }
+  courbe($("#asmEvoSvg"), data, d => [["Total", nombre(d.val)], ["Créées", nombre(d.nb)]]);
+  histogramme($("#asmAnSvg"), data, "Assemblées créées");
+  $("#asmEvoTable").replaceChildren(tableau(["Année", "Créées", "Total"], data.map(d => [d.annee, d.nb, d.val])));
+  $("#asmSansDate").textContent = sans ? `${pluriel(sans, "assemblée")} sans date de création, non ${sans > 1 ? "comptées" : "comptée"} ici.` : "";
 }
 const detailsOuverts = new Set();
 function carteAssemblee(a) {
@@ -160,6 +174,7 @@ function carteAssemblee(a) {
   return h("article", { class: "asm" }, h("div", { class: "asm-tete" },
     h("div", { class: "grow" }, h("h3", null, a.nom, mienne ? [" ", h("span", { class: "pill" }, "La mienne")] : null),
       h("div", { class: "sub" }, [a.ville, paysDe(a.ville) !== "France" ? paysDe(a.ville) : "", a.quartier].filter(Boolean).join(" · ")),
+      a.annee_creation ? h("div", { class: "sub" }, a.date_creation ? `Créée le ${fmtDate(a.date_creation)}` : `Créée en ${a.annee_creation}`) : null,
       h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.map(nomComplet).join(", ")}` : "Dirigeant non indiqué")),
     h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", "Modifier cette assemblée", () => ouvrirAssemblee(a)), btnIcone("supprimer", "Supprimer cette assemblée", async () => {
       if (await confirmer(`Supprimer « ${a.nom} » ?`, gens.length ? `Les fiches des ${pluriel(gens.length, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
@@ -188,7 +203,7 @@ function ouvrirAssemblee(a, retour = null) {
   retourAssemblee = retour;
   $("#mAssembleeT").textContent = a ? "Modifier l'assemblée" : "Nouvelle assemblée de maison";
   remplirVilles(f, a ? a.ville : retour ? retour.form.ville.value : "");
-  if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; }
+  if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; f.date_creation.value = jour(a.date_creation); f.annee_creation.value = a.annee_creation || ""; }
   $(".err", f).textContent = "";
   ouvrirModal("mAssemblee", "#assembleeForm [name=nom]");
 }
@@ -212,7 +227,7 @@ $("#assembleeForm").addEventListener("submit", async e => {
   btn.disabled = false;
   if (choix.erreur) { err.textContent = choix.erreur; return; }
   if (ETAT.assemblees.some(a => a.id !== id && a.ville === choix.ville && norm(a.nom) === norm(nom))) { err.textContent = `« ${nom} » existe déjà à ${choix.ville} : choisissez-la dans la liste.`; return; }
-  const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim() };
+  const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim(), date_creation: f.date_creation.value || null, annee_creation: entier(f.annee_creation.value) || null };
   const res = await ecrire(btn, () => id ? sb.from("assemblees").update(ligne).eq("id", id).select().single()
     : sb.from("assemblees").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["villes", "assemblees"], err);
   if (!res) return;
@@ -429,18 +444,25 @@ const tableau = (entetes, lignes) => h("table", null, h("thead", null, h("tr", n
   h("tbody", null, lignes.map(l => h("tr", null, l.map((c, i) => i ? h("td", null, nombre(c)) : h("th", { scope: "row" }, c))))));
 
 function afficherEvolution() {
-  const svg = $("#evoSvg"), data = parAnnee();
+  const data = parAnnee();
   $("#evoTable").replaceChildren(tableau(["Année", "Arrivées", "Départs", "Total"], data.map(d => [d.annee, d.nb, d.partis, d.val])));
+  courbe($("#evoSvg"), data, d => [["Total", nombre(d.val)], ["Arrivées", nombre(d.nb)], ["Départs", nombre(d.partis)]]);
+}
+/* Total de chaque année ; `detail` donne les lignes de l'infobulle. */
+function courbe(svg, data, detail) {
   if (data.length < 2) return grapheVide(svg, data.length ? "Une seule année de données pour l'instant." : "Pas encore de données datées.");
   const x = i => GR.L + (GR.W - GR.L - GR.R) * i / (data.length - 1);
   const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.val)), x, data.map(d => d.annee));
   const ligne = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.val).toFixed(1)}`).join(" ");
   svg.append(s("path", { class: "ch-area", d: `${ligne} L${x(data.length - 1)} ${y(0)} L${x(0)} ${y(0)} Z` }), s("path", { class: "ch-line", d: ligne }));
-  data.forEach((d, i) => svg.append(avecTip(s("circle", { class: "ch-dot", cx: x(i), cy: y(d.val), r: 4 }), String(d.annee), [["Total", nombre(d.val)], ["Arrivées", nombre(d.nb)], ["Départs", nombre(d.partis)]])));
+  data.forEach((d, i) => svg.append(avecTip(s("circle", { class: "ch-dot", cx: x(i), cy: y(d.val), r: 4 }), String(d.annee), detail(d))));
 }
 function afficherParAnnee() {
-  const svg = $("#yearSvg"), data = parAnnee();
+  const data = parAnnee();
   $("#yearTable").replaceChildren(tableau(["Année", "Nouvelles personnes"], data.map(d => [d.annee, d.nb])));
+  histogramme($("#yearSvg"), data, "Nouvelles personnes");
+}
+function histogramme(svg, data, nom) {
   if (!data.length) return grapheVide(svg, "Pas encore de données datées.");
   const bande = (GR.W - GR.L - GR.R) / data.length, bw = Math.min(46, bande * .62), cx = i => GR.L + bande * (i + .5);
   const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.nb)), cx, data.map(d => d.annee)), base = y(0);
@@ -448,7 +470,7 @@ function afficherParAnnee() {
     if (!d.nb) return;
     const bx = cx(i) - bw / 2, haut = y(d.nb), r = Math.min(3, bw / 2, base - haut);
     svg.append(avecTip(s("path", { class: "ch-bar", d: `M${bx} ${base} V${haut + r} Q${bx} ${haut} ${bx + r} ${haut} H${bx + bw - r} Q${bx + bw} ${haut} ${bx + bw} ${haut + r} V${base} Z` }),
-      String(d.annee), [["Nouvelles personnes", nombre(d.nb)]]));
+      String(d.annee), [[nom, nombre(d.nb)]]));
   });
 }
 
@@ -636,16 +658,45 @@ function majDemenagement() {
 ["membreForm", "passageForm", "sortieForm", "assembleeForm"].forEach(id => lierVilleLibre($("#" + id)));
 ["input", "choisie"].forEach(e => $("#membreForm").ville.addEventListener(e, majDemenagement));
 /* Date complète connue : l'année suit. */
-["membreForm", "infosForm"].forEach(id => {
-  const f = $("#" + id);
-  f.date_conversion.max = aujourdhui();
-  f.date_conversion.addEventListener("change", () => { if (f.date_conversion.value) f.annee_conversion.value = Number(f.date_conversion.value.slice(0, 4)); });
-  f.annee_conversion.addEventListener("input", () => { if (f.date_conversion.value.slice(0, 4) !== f.annee_conversion.value) f.date_conversion.value = ""; });
+[["membreForm", "conversion"], ["infosForm", "conversion"], ["assembleeForm", "creation"]].forEach(([id, quoi]) => {
+  const f = $("#" + id), date = f["date_" + quoi], annee = f["annee_" + quoi];
+  date.max = aujourdhui();
+  date.addEventListener("change", () => { if (date.value) annee.value = Number(date.value.slice(0, 4)); });
+  annee.addEventListener("input", () => { if (date.value.slice(0, 4) !== annee.value) date.value = ""; });
 });
 /* La même personne, dans n'importe quelle ville : même nom, même téléphone ou même e-mail. */
 function dejaConnue(s) {
   const tel = t => (t || "").replace(/\D/g, "").slice(-9), nom = norm(`${s.prenom} ${s.nom || ""}`);
   return ETAT.membres.find(x => (s.nom && norm(nomComplet(x)) === nom) || (s.email && norm(x.email) === norm(s.email)) || (tel(s.tel).length === 9 && tel(x.tel) === tel(s.tel)));
+}
+/* Un dirigeant : le nom de son assemblée. Les autres : leur statut et leur assemblée. */
+function majDirigeant() {
+  const f = $("#membreForm"), rep = f.dirigeant.value;
+  $(".si-dirigeant", f).hidden = rep !== "oui";
+  $(".si-membre", f).hidden = rep !== "non";
+  /* Dirigeant déjà noté sans assemblée : on peut corriger sa fiche sans la connaître. */
+  f.assembleeNom.required = rep === "oui" && !(ficheEditee?.statut === "Dirigeant d'assemblée" && !assemblee(ficheEditee.assemblee_id));
+}
+$$("[name=dirigeant]", $("#membreForm")).forEach(r => r.addEventListener("change", majDirigeant));
+/* L'année n'est demandée que pour une assemblée à créer. */
+function majAnneeAsm() {
+  const f = $("#membreForm"), nom = norm(f.assembleeNom.value), avant = assemblee(ficheEditee?.assemblee_id);
+  $("#champAnneeAsm").hidden = !!nom && ((!!avant && norm(avant.nom) === nom) || ETAT.assemblees.some(a => norm(a.nom) === nom && cleVille(a.ville) === cleVille(f.ville.value)));
+}
+["input", "choisie"].forEach(e => $("#membreForm").ville.addEventListener(e, majAnneeAsm));
+$("#membreForm").assembleeNom.addEventListener("input", majAnneeAsm);
+/* L'assemblée de ce nom dans cette ville, créée si besoin. Rend son id, ou null après avoir affiché l'erreur. */
+async function assembleeNommee(btn, nom, ville, annee, err) {
+  const trouver = () => ETAT.assemblees.find(a => a.ville === ville && norm(a.nom) === norm(nom));
+  await rafraichir("assemblees");
+  if (trouver()) return trouver().id;
+  const res = await ecrire(btn, async () => {
+    const r = await sb.from("assemblees").insert({ nom, ville, annee_creation: annee, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single();
+    if (r.error?.code !== "23505") return r;
+    await rafraichir("assemblees");                      // créée par quelqu'un d'autre au même instant
+    return trouver() ? { data: trouver() } : r;
+  }, ["villes", "assemblees"], err);
+  return res?.data.id || null;
 }
 function ouvrirMembre(m) {
   const f = $("#membreForm");
@@ -653,8 +704,13 @@ function ouvrirMembre(m) {
   ficheEditee = m;
   $("#mMembreT").textContent = m ? `Modifier ${nomComplet(m)}` : "Nouvelle fiche";
   remplirVilles(f, m ? m.ville : filtres.ville);
-  options($(".statut-choice", f), ["Jeune converti", "Membre", "Dirigeant d'assemblée", "Rétrograde"].map(x => [x === "Dirigeant d'assemblée" ? x + " de maison" : x, x]));
-  f.statut.value = m ? m.statut : "Jeune converti";
+  options($(".statut-choice", f), ["Jeune converti", "Membre", "Rétrograde"].map(x => [x, x]));
+  const dirige = m?.statut === "Dirigeant d'assemblée";
+  f.statut.value = dirige ? "Membre" : m ? m.statut : "Jeune converti";
+  if (m) f.dirigeant.value = dirige ? "oui" : "non";
+  f.assembleeNom.value = assemblee(m?.assemblee_id)?.nom || "";
+  majDirigeant();
+  majAnneeAsm();
   f.demenage.max = aujourdhui();
   if (m) f.parti_le.value = jour(m.parti_le);
   remplirAssemblees(f, m?.assemblee_id);
@@ -675,9 +731,11 @@ $("#membreForm").addEventListener("submit", async e => {
   const perso = { nom, tel: g("tel"), email: g("email"), note: g("note"), ...seigneur };
   /* La phrase au-dessus du bouton vaut confirmation de l'accord ; un prénom seul n'en demande pas. */
   const accord = !!m?.consentement || Object.values(perso).some(Boolean) || (!m && !!g("priere"));
-  const saisie = { ...perso, prenom, statut: g("statut"), consentement: accord, assemblee_id: f.assemblee.value || null,
+  const dirige = f.dirigeant.value === "oui", asmNom = g("assembleeNom").replace(/\s+/g, " "), avant = assemblee(m?.assemblee_id);
+  const saisie = { ...perso, prenom, statut: dirige ? "Dirigeant d'assemblée" : g("statut"), consentement: accord, assemblee_id: dirige ? null : f.assemblee.value || null,
     annee_integration: entier(g("annee_integration")) || null, parti_le: g("parti_le") || null };
   if (!saisie.prenom) { err.textContent = "Indiquez le prénom et le nom."; return; }
+  if (dirige && !asmNom && f.assembleeNom.required) { err.textContent = "Indiquez le nom de son assemblée."; return; }
   if (saisie.parti_le && saisie.annee_integration > Number(saisie.parti_le.slice(0, 4))) { err.textContent = "Le départ de l'équipe ne peut pas précéder l'arrivée."; return; }
   e.submitter.disabled = true;
   const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
@@ -697,13 +755,17 @@ $("#membreForm").addEventListener("submit", async e => {
     if (suite === null) return;
     if (suite) { f.reset(); ouvrirFiche(connue.id); return; }
   }
+  if (dirige && asmNom) {
+    saisie.assemblee_id = avant && norm(avant.nom) === norm(asmNom) ? avant.id : await assembleeNommee(e.submitter, asmNom, choix.ville, entier(f.assembleeAnnee.value) || null, err);
+    if (!saisie.assemblee_id) return;
+  }
   const res = await ecrire(e.submitter, () => m ? sb.from("membres").update(saisie).eq("id", m.id).select().single()
     : sb.from("membres").insert({ ...saisie, date_rencontre: aujourdhui(), ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), [], err);
   if (!res) return;
   if (!m && g("priere")) await ecrire(null, () => sb.from("prieres").insert({ membre_id: res.data.id, texte: g("priere"), auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }));
   f.reset();
   fermerTout();
-  await rafraichir("villes", "membres", "prieres", "passages");
+  await rafraichir("villes", "assemblees", "membres", "prieres", "passages");
   toast(m ? "Fiche mise à jour." : "Fiche enregistrée.");
   ouvrirFiche(res.data.id);
 });

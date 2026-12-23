@@ -227,8 +227,8 @@ begin
   -- Assemblée de maison à l'inscription.
   ins := gen_random_uuid();
   insert into auth.users (id, email, raw_user_meta_data) values (ins, 'dir@test.invalid',
-    '{"nom":"Dina Dirige","pays":"France","ville":"Lyon","statut":"Dirigeant d''assemblée","assemblee_nom":"  Maison   Dina ","tel":"+33 6 11 22 33 44","accord":true}');
-  select id into asm from public.assemblees where nom = 'Maison Dina' and ville = 'Lyon' and ajoute_par_id = ins;
+    '{"nom":"Dina Dirige","pays":"France","ville":"Lyon","statut":"Dirigeant d''assemblée","assemblee_nom":"  Maison   Dina ","assemblee_annee":"2018","tel":"+33 6 11 22 33 44","accord":true}');
+  select id into asm from public.assemblees where nom = 'Maison Dina' and ville = 'Lyon' and annee_creation = 2018 and ajoute_par_id = ins;
   if asm is null or not exists (select 1 from public.membres where compte_id = ins and assemblee_id = asm and statut = 'Dirigeant d''assemblée') then raise exception 'ÉCHEC : assemblée du dirigeant non créée'; end if;
   if exists (select 1 from public.assemblees_inscription() x where x.id = asm) then raise exception 'ÉCHEC : assemblée d''un compte en attente visible à l''inscription'; end if;
   perform pg_temp.essai('admin refuse le dirigeant', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
@@ -239,6 +239,10 @@ begin
   ins := gen_random_uuid();
   insert into auth.users (id, email, raw_user_meta_data) values (ins, 'mb@test.invalid', jsonb_build_object('nom', 'Max Membre', 'pays', 'France', 'ville', 'Lyon', 'statut', 'Membre', 'assemblee_id', asm, 'accord', true));
   if not exists (select 1 from public.membres where compte_id = ins and assemblee_id = asm) then raise exception 'ÉCHEC : assemblée choisie non reprise'; end if;
+  -- Une année absurde ne bloque pas l'inscription.
+  ins := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (ins, 'an@test.invalid', '{"nom":"Anne Absurde","pays":"France","ville":"Lyon","statut":"Dirigeant d''assemblée","assemblee_nom":"Maison Anne","assemblee_annee":"99999x","accord":true}');
+  if not exists (select 1 from public.assemblees where nom = 'Maison Anne' and annee_creation is null) then raise exception 'ÉCHEC : année absurde'; end if;
   -- Personne déjà suivie : sa fiche ne change qu'à la validation.
   insert into public.membres (prenom, nom, ville, statut, ajoute_par, ajoute_par_id) values ('Déjà', 'Suivie', 'Lyon', 'Membre', 'Alice Test', ali);
   ins := gen_random_uuid();

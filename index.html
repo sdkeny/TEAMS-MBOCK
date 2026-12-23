@@ -122,6 +122,7 @@
         <label><input type="radio" name="dirigeant" value="non"> Non</label></fieldset>
       <div class="si-dirigeant" hidden>
         <label class="inp"><span>Nom de votre assemblée</span><input name="assembleeNom" maxlength="80" autocomplete="off" placeholder="ex. Assemblée Béthel"></label>
+        <label class="inp"><span>Année de sa création (facultatif)</span><input name="assembleeAnnee" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
         <p class="consigne">Elle sera créée dans la ville indiquée plus haut. N'écrivez pas d'adresse.</p>
       </div>
       <div class="si-membre" hidden>
@@ -273,6 +274,21 @@
         <p class="panel-sub" id="asmResume"></p>
         <p class="asm-filtre" id="asmFiltre" hidden></p>
         <div class="asm-liste" id="asmListe"></div>
+      </div>
+    </section>
+
+    <section class="grid-2" data-volet="assemblees" hidden>
+      <div class="panel">
+        <div class="panel-head"><h2>Évolution des assemblées</h2></div>
+        <p class="panel-sub">Nombre d'assemblées de maison à la fin de chaque année.</p>
+        <div class="chart"><svg id="asmEvoSvg" role="img" aria-label="Courbe du nombre d'assemblées de maison, année par année"></svg></div>
+        <p class="panel-sub" id="asmSansDate"></p>
+        <details class="chiffres"><summary>Voir les chiffres</summary><div id="asmEvoTable"></div></details>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Nouvelles assemblées par année</h2></div>
+        <p class="panel-sub">Selon leur date de création.</p>
+        <div class="chart"><svg id="asmAnSvg" role="img" aria-label="Histogramme des assemblées créées par année"></svg></div>
       </div>
     </section>
 
@@ -472,8 +488,18 @@
             <ul id="villesTrouvees3" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
       <label class="inp full" id="champDemenage" hidden><span>Date du déménagement</span><input name="demenage" type="date" aria-describedby="demenageNote"><small class="consigne" id="demenageNote"></small></label>
-      <label class="inp full"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
-      <label class="inp full"><span>Assemblée de maison</span><select name="assemblee"></select></label>
+      <fieldset class="choix full"><legend>Cette personne est-elle dirigeant d'une assemblée de maison ?</legend>
+        <label><input type="radio" name="dirigeant" value="oui" required> Oui</label>
+        <label><input type="radio" name="dirigeant" value="non"> Non</label></fieldset>
+      <div class="si-dirigeant full" hidden>
+        <label class="inp"><span>Nom de son assemblée</span><input name="assembleeNom" maxlength="80" autocomplete="off" placeholder="ex. Assemblée Béthel"></label>
+        <label class="inp" id="champAnneeAsm"><span>Année de création de l'assemblée (facultatif)</span><input name="assembleeAnnee" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
+        <p class="consigne">Si elle n'existe pas encore, elle sera créée dans la ville de la personne. N'écrivez pas d'adresse.</p>
+      </div>
+      <div class="si-membre full" hidden>
+        <label class="inp"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
+        <label class="inp"><span>Son assemblée de maison</span><select name="assemblee"></select></label>
+      </div>
       <label class="inp"><span>Date de rencontre avec le Seigneur</span><input name="date_conversion" type="date"></label>
       <label class="inp"><span>ou seulement l'année</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <label class="inp"><span>Année d'arrivée dans l'équipe</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
@@ -545,6 +571,8 @@
             <ul id="villesTrouvees6" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <label class="inp"><span>Quartier (facultatif)</span><input name="quartier" maxlength="80" autocomplete="off"></label>
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <label class="inp"><span>Date de création</span><input name="date_creation" type="date"></label>
+      <label class="inp"><span>ou seulement l'année</span><input name="annee_creation" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <p class="consigne full">N'écrivez pas l'adresse exacte : c'est le domicile de quelqu'un.</p>
     </div>
     <div class="err" role="alert"></div>

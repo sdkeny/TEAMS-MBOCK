@@ -91,6 +91,9 @@ create table if not exists public.assemblees (
   cree_le        timestamptz not null default now()
 );
 create unique index if not exists idx_assemblees_nom on public.assemblees (lower(nom), ville);
+-- Création de l'assemblée : la date si elle est connue, sinon l'année seule.
+alter table public.assemblees add column if not exists date_creation  date;
+alter table public.assemblees add column if not exists annee_creation integer check (annee_creation between 1900 and 2100);
 alter table public.membres add column if not exists assemblee_id uuid references public.assemblees on delete set null;
 create index if not exists idx_membres_assemblee on public.membres (assemblee_id);
 
@@ -268,7 +271,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 14 $$;
+returns integer language sql stable set search_path = '' as $$ select 15 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -303,7 +306,8 @@ declare
   trouvee uuid;
 begin
   if infos->>'statut' = 'Dirigeant d''assemblée' and v_nom <> '' then
-    insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values (v_nom, lieu, qui, compte) on conflict do nothing;
+    insert into public.assemblees (nom, ville, annee_creation, ajoute_par, ajoute_par_id)
+    values (v_nom, lieu, case when infos->>'assemblee_annee' ~ '^(19|20)[0-9]{2}$' then (infos->>'assemblee_annee')::integer end, qui, compte) on conflict do nothing;
     select id into trouvee from public.assemblees where lower(nom) = lower(v_nom) and ville = lieu;
   else
     select id into trouvee from public.assemblees where id::text = infos->>'assemblee_id';
