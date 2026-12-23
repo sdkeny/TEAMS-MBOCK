@@ -1,6 +1,6 @@
 # TEAMS MBOCK
 
-Espace de suivi de l'équipe Mbock : effectifs, prière, sorties d'évangélisation,
+Espace de suivi de l'équipe Mbock : effectifs, prière, jeûne, sorties d'évangélisation,
 retraites et réunions visio. Site statique (sans serveur) relié à une base Supabase.
 
 Installation et mise à jour : **[INSTALLATION.md](INSTALLATION.md)**.
@@ -11,7 +11,7 @@ Installation et mise à jour : **[INSTALLATION.md](INSTALLATION.md)**.
 | `config.js` | **Les réglages** : projet Supabase, administrateur principal, contact RGPD, photos. |
 | `villes.js` | Complément de villes, chargé à l'inscription. Données GeoNames, licence CC BY 4.0. |
 | `js/noyau.js` | Outils, chargement des données, fenêtres, navigation. |
-| `js/pages.js` | Les six pages (l'accueil est un tableau de bord) et la fiche d'une personne. |
+| `js/pages.js` | Les sept pages (l'accueil est un tableau de bord) et la fiche d'une personne. |
 | `js/visio.js` | La salle de visio : image, son, partage d'écran (serveur LiveKit). |
 | `js/compte.js` | Connexion, comptes, export, restauration, temps réel. |
 | `monde.js` | Carte et villes du monde (Natural Earth, domaine public). |
@@ -30,8 +30,9 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Lire les données | | ✓ | ✓ | ✓ |
 | Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
+| Proposer un jeûne, y participer | | ✓ | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
-| Modifier ou supprimer une sortie, une retraite, une réunion | | les siennes | ✓ | ✓ |
+| Modifier ou supprimer une sortie, une retraite, une réunion, un jeûne | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Saisir les heures et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
@@ -40,7 +41,13 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 À l'inscription, la personne indique son pays, sa ville, son téléphone et son statut : sa fiche est créée
 et comptée sur la carte aussitôt. Si un administrateur refuse la demande, la fiche est effacée.
 
-Sans l'accord de la personne, la base n'accepte que son prénom et sa ville.
+Trois statuts : Jeune converti, Membre, Rétrograde. Quitter l'équipe n'est pas un statut : on note la date de départ sur la fiche,
+qui garde son statut mais ne compte plus dans les effectifs.
+
+Une personne a une seule fiche. Quand elle déménage, on change sa ville en donnant la date : l'ancienne ville garde la trace de son passage.
+Si l'ancienne ville n'avait rien noté, « Ajouter une ville précédente » le fait après coup.
+
+Sans l'accord de la personne, la base n'accepte ni nom, ni coordonnées, ni année de conversion.
 
 Les réunions visio se tiennent dans le site. L'image et le son passent par LiveKit ; la base n'ouvre la salle qu'aux membres
 validés, de 15 minutes avant le début à une heure après la fin. Rien n'est enregistré.

@@ -19,16 +19,16 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 8;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 9;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Membre",         couleur: "var(--st-membre)" },
-  { nom: "En intégration", couleur: "var(--st-integration)" },
-  { nom: "Nouveau",        couleur: "var(--st-nouveau)" },
-  { nom: "À relancer",     couleur: "var(--st-relancer)" }
+  { nom: "Jeune converti", couleur: "var(--st-converti)" },
+  { nom: "Rétrograde",     couleur: "var(--st-retrograde)" }
 ];
-const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", evangelisation: "Évangélisation", retraites: "Retraites", reunions: "Réunions" };
-const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions"];
+const PARTI = "A quitté l'équipe";     // ce n'est pas un statut : la fiche porte une date de départ
+const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Évangélisation", retraites: "Retraites", reunions: "Réunions" };
+const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
 /* ======================= Outils ======================= */
@@ -110,7 +110,7 @@ function oublierPhotosProfil() {
   photosProfil.forEach(url => url && URL.revokeObjectURL(url));
   photosProfil.clear();
 }
-const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[2]).couleur;
+const couleurStatut = st => (STATUTS.find(x => x.nom === st) || STATUTS[1]).couleur;
 
 /* Créneau de prière : durée réelle, même après minuit ou un changement d'heure. */
 function creneau(date, debut, fin) {
@@ -179,6 +179,9 @@ const peutCorriger = idAuteur => suisAdmin() || (!!moi && idAuteur === moi.id);
 const prieresDe = id => ETAT.prieres.filter(p => p.membre_id === id);
 const commentairesDe = id => ETAT.commentaires.filter(c => c.membre_id === id);
 const membre = id => ETAT.membres.find(m => m.id === id) || null;
+const estParti = m => !!m.parti_le && jour(m.parti_le) <= aujourdhui();
+const actifs = () => ETAT.membres.filter(m => !estParti(m));
+const passagesDe = id => ETAT.passages.filter(p => p.membre_id === id).sort(recent("fin_le"));
 const paysDe = ville => ETAT.villes.find(v => v.nom === ville)?.pays || "France";
 
 function compter(liste, cle) {
@@ -187,10 +190,11 @@ function compter(liste, cle) {
   return o;
 }
 
-/* Villes de référence + villes apparues dans les fiches, triées par effectif. */
+/* Villes de référence + villes apparues dans les fiches, triées par effectif.
+   « fiches » ne compte pas les personnes qui ont quitté l'équipe. */
 function villes() {
-  const nb = compter(ETAT.membres, "ville"), connues = new Set(ETAT.villes.map(v => v.nom));
-  return [...ETAT.villes, ...[...nb.keys()].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
+  const nb = compter(actifs(), "ville"), connues = new Set(ETAT.villes.map(v => v.nom));
+  return [...ETAT.villes, ...[...new Set([...ETAT.membres, ...ETAT.passages].map(x => x.ville))].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
     .map(v => ({ ...v, pays: v.pays || "France", fiches: nb.get(v.nom) || 0 }))
     .sort((a, b) => b.fiches - a.fiches || (b.effectif || 0) - (a.effectif || 0) || alpha(a.nom, b.nom));
 }
@@ -334,9 +338,10 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* Question au milieu de l'écran. Renvoie true / la valeur saisie, ou null. */
+/* Question au milieu de l'écran. Renvoie true / la valeur saisie ;
+   false si le second bouton est choisi, null si la fenêtre est fermée. */
 let reponse = null, avantQuestion = null;
-function demander({ titre, texte = "", oui = "Confirmer", danger = false, champ = null, info = false, controle = null }) {
+function demander({ titre, texte = "", oui = "Confirmer", non = "Annuler", danger = false, champ = null, info = false, controle = null }) {
   if (reponse) repondre(null);
   avantQuestion = document.activeElement;
   $("#qTitre").textContent = titre;
@@ -345,6 +350,7 @@ function demander({ titre, texte = "", oui = "Confirmer", danger = false, champ 
   $("#qChamp").hidden = !champ;
   if (champ) { $("#qLabel").textContent = champ.label; $("#qValeur").value = champ.valeur || ""; $("#qValeur").type = champ.type || "text"; }
   $("#qNon").hidden = info;
+  $("#qNon").textContent = non;
   $("#qOui").textContent = oui;
   $("#qOui").className = "btn " + (danger ? "rouge" : "primary");
   $("#qOui").onclick = () => {
@@ -367,7 +373,7 @@ function repondre(v) {
   if (avantQuestion?.isConnected) avantQuestion.focus({ preventScroll: true });
   ok?.(v);
 }
-$("#qNon").addEventListener("click", () => repondre(null));
+$("#qNon").addEventListener("click", () => repondre(false));
 $("#qValeur").addEventListener("keydown", e => { if (e.key === "Enter") $("#qOui").click(); });
 const confirmer = (titre, texte, oui = "Supprimer") => demander({ titre, texte, oui, danger: true });
 const informer = (titre, texte) => demander({ titre, texte, oui: "Fermer", info: true });
@@ -548,7 +554,7 @@ $(".evitement").addEventListener("click", e => { e.preventDefault(); $("#contenu
 document.addEventListener("click", e => {
   const g = e.target.closest("[data-goto]"); if (g) allerVers(g.dataset.goto);
   const a = e.target.closest("[data-action]"); if (!a) return;
-  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null), "add-reunion": () => ouvrirReunion(null),
+  ({ "add-membre": () => ouvrirMembre(null), "add-sortie": () => ouvrirSortie(null), "add-retraite": () => ouvrirRetraite(null), "add-reunion": () => ouvrirReunion(null), "add-jeune": () => ouvrirJeune(null),
      "data": ouvrirDonnees, "rgpd": () => ouvrirModal("mRgpd") })[a.dataset.action]?.();
 });
 $("#btnTheme").addEventListener("click", () => {

@@ -20,7 +20,7 @@
   --ink: #10242a; --ink-2: #3b5157; --muted: #546a70;
   --grid: #e2eaea; --axis: #b4c6c9; --border: #d5e0e1; --champ: #7d9297;
   --brand: #0b6b7a; --brand-hover: #084f5b; --brand-fond: #0b6b7a; --brand-soft: #dcf0f1; --brand-deep: #0a4450;
-  --st-membre: #0e7c8c; --st-integration: #dd9a12; --st-nouveau: #5468d4; --st-relancer: #d2493f;
+  --st-membre: #0e7c8c; --st-converti: #5468d4; --st-retrograde: #d2493f;
   --mer: #e3eef1; --terre: #f9fbfb; --terre-trait: #cbdadc; --terre-active: #c3e2e5;
   --good: #1b8a4b; --good-text: #14693a; --warning: #d99a0b; --critical: #c23434; --critical-text: #a92828; --critical-soft: #fbe9e9;
   --ombre: 0 18px 50px rgba(8, 36, 43, .24);
@@ -36,7 +36,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --st-integration: #e8b03a; --st-nouveau: #8b9bf0; --st-relancer: #ee766c;
+  --st-membre: #3db0c0; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -49,7 +49,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --st-integration: #e8b03a; --st-nouveau: #8b9bf0; --st-relancer: #ee766c;
+  --st-membre: #3db0c0; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -589,6 +589,10 @@ thead th { color: var(--muted); }
   .zoom { position: static; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
   .zoom button { width: auto; height: 44px; }
   .zoom button + button { border-top: 0; border-left: 1px solid var(--border); }
+}
+@media (max-width: 400px) {
+  .navlink { font-size: 10px; padding-inline: 0; letter-spacing: -.03em; }      /* sept onglets */
+  .top-inner .marque { display: none; }      /* le logo suffit */
 }
 @media (max-width: 480px) {
   .form-grid:not(.trois):not(.quatre) { grid-template-columns: minmax(0, 1fr); }

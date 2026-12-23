@@ -21,6 +21,7 @@
   <symbol id="i-accueil" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
   <symbol id="i-effectifs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 6M18.5 20c0-2.7-1-4.3-3-5"/></symbol>
   <symbol id="i-prier" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z"/></symbol>
+  <symbol id="i-jeune" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 20h6"/><path d="M12 3v5M8.5 5v3M15.5 5v3"/></symbol>
   <symbol id="i-evangelisation" viewBox="0 0 24 24"><path d="M5 4v17"/><path d="M5 5h12l-2 3.5L17 12H5"/></symbol>
   <symbol id="i-retraites" viewBox="0 0 24 24"><path d="m3 20 9-15 9 15z"/><path d="m9 20 3-5 3 5"/></symbol>
   <symbol id="i-reunions" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></symbol>
@@ -117,8 +118,7 @@
       <p class="consigne">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <div class="inp"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="inp"><span>Votre statut dans l'équipe</span><select name="statut" required>
-        <option value="">Choisir…</option><option value="Nouveau">Nouveau : je découvre l'équipe</option>
-        <option value="En intégration">En intégration : je commence à participer</option><option value="Membre">Membre de l'équipe</option></select></label>
+        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
       <label class="inp"><span>Adresse e-mail</span><input name="mail" type="email" autocomplete="email" placeholder="vous@exemple.com" required></label>
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
@@ -153,6 +153,7 @@
       <button class="navlink" type="button" data-view="accueil"><svg class="ico"><use href="#i-accueil"/></svg><span>Accueil</span></button>
       <button class="navlink" type="button" data-view="effectifs"><svg class="ico"><use href="#i-effectifs"/></svg><span>Effectifs</span></button>
       <button class="navlink" type="button" data-view="prier"><svg class="ico"><use href="#i-prier"/></svg><span>Prier</span></button>
+      <button class="navlink" type="button" data-view="jeune"><svg class="ico"><use href="#i-jeune"/></svg><span>Jeûne</span></button>
       <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Évangélisation</span></button>
       <button class="navlink" type="button" data-view="retraites"><svg class="ico"><use href="#i-retraites"/></svg><span>Retraites</span></button>
       <button class="navlink" type="button" data-view="reunions"><svg class="ico"><use href="#i-reunions"/></svg><span>Réunions</span></button>
@@ -192,7 +193,7 @@
     <dl class="kpis" id="kpiAccueil"></dl>
 
     <div class="tableau">
-      <section class="panel"><div class="panel-head"><h2>À relancer</h2><button class="lien" type="button" id="voirRelances">Tout voir</button></div><div id="accRelances"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Rétrogrades</h2><button class="lien" type="button" id="voirRelances">Tout voir</button></div><div id="accRelances"></div></section>
       <section class="panel"><div class="panel-head"><h2>Dernières rencontres</h2><button class="lien" type="button" id="voirFiches">Toutes les fiches</button></div><div id="accArrivees"></div></section>
       <section class="panel"><div class="panel-head"><h2>Prions pour</h2><button class="lien" type="button" data-goto="prier">Tous les sujets</button></div><div id="accPrieres"></div></section>
       <section class="panel"><div class="panel-head"><h2>Agenda de l'équipe</h2><button class="lien" type="button" data-goto="evangelisation">Toutes les sorties</button></div><div id="accAgenda"></div></section>
@@ -261,13 +262,13 @@
     <section class="grid-2" data-volet="evolution" hidden>
       <div class="panel">
         <div class="panel-head"><h2>Évolution de l'équipe</h2></div>
-        <p class="panel-sub">Personnes suivies, cumulées par année de rencontre.</p>
-        <div class="chart"><svg id="evoSvg" role="img" aria-label="Courbe des personnes suivies, cumulées par année"></svg></div>
+        <p class="panel-sub">Personnes dans l'équipe à la fin de chaque année, départs déduits.</p>
+        <div class="chart"><svg id="evoSvg" role="img" aria-label="Courbe des personnes dans l'équipe, année par année"></svg></div>
         <details class="chiffres"><summary>Voir les chiffres</summary><div id="evoTable"></div></details>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Nouvelles personnes par année</h2></div>
-        <p class="panel-sub">Selon la date de rencontre.</p>
+        <p class="panel-sub">Selon l'année d'arrivée dans l'équipe, sinon la date de rencontre.</p>
         <div class="chart"><svg id="yearSvg" role="img" aria-label="Histogramme des nouvelles personnes par année"></svg></div>
         <details class="chiffres"><summary>Voir les chiffres</summary><div id="yearTable"></div></details>
       </div>
@@ -341,6 +342,17 @@
         </section>
       </div>
     </div>
+  </section>
+
+  <!-- ======================= JEÛNE ======================= -->
+  <section class="view" data-page="jeune" hidden>
+    <div class="view-head">
+      <div class="grow"><h1>Jeûne</h1><p>Les temps de jeûne de l'équipe. Chacun participe librement, selon sa santé.</p></div>
+      <button class="btn primary" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
+    </div>
+    <dl class="kpis" id="kpiJeune"></dl>
+    <section><h2 class="titre-liste">En cours et à venir</h2><div id="jeuneAvenir"></div></section>
+    <section id="jeunesPasses" hidden><h2 class="titre-liste">Passés</h2><div id="jeunePasse"></div></section>
   </section>
 
   <!-- ======================= ÉVANGÉLISATION ======================= -->
@@ -435,18 +447,62 @@
       <label class="inp"><span>Ville</span><select name="ville" class="ville-choice" required></select></label>
       <label class="inp nouvelle-ville" hidden><span>Nom de la nouvelle ville</span><input name="nouvelleVille" list="dlVilles" maxlength="60" autocomplete="off"></label>
       <label class="inp nouvelle-ville" hidden><span>Pays</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <label class="inp full" id="champDemenage" hidden><span>Date du déménagement</span><input name="demenage" type="date" aria-describedby="demenageNote"><small class="consigne" id="demenageNote"></small></label>
       <label class="inp"><span>Statut</span><select name="statut" class="statut-choice"></select></label>
       <label class="inp"><span>Date de rencontre</span><input name="date" type="date"></label>
+      <label class="inp"><span>Année d'arrivée dans l'équipe</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
+      <label class="inp"><span>A quitté l'équipe le</span><input name="parti_le" type="date" aria-describedby="consigneParti"></label>
+      <p class="consigne full" id="consigneParti">Laissez la date de départ vide si la personne est toujours dans l'équipe.</p>
       <label class="case full"><input name="consentement" type="checkbox">
         <span><b>La personne accepte d'être recontactée</b><small id="accordNote">Sans son accord, seuls le prénom et la ville sont enregistrés.</small></span></label>
       <div class="form-grid full" id="champsAccord" hidden>
         <label class="inp"><span>Nom</span><input name="nom" maxlength="60" autocomplete="off"></label>
         <label class="inp"><span>Téléphone</span><input name="tel" type="tel" maxlength="30" autocomplete="off"></label>
-        <label class="inp full"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label class="inp"><span>E-mail</span><input name="email" type="email" maxlength="120" autocomplete="off"></label>
+        <label class="inp"><span>Année de conversion</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
         <label class="inp full"><span>Contexte de la rencontre</span><textarea name="note" maxlength="2000" aria-describedby="consigneNote"></textarea></label>
         <p class="consigne full" id="consigneNote">Restez factuel : rien sur la santé, la situation familiale ou la vie privée.</p>
         <label class="inp full" id="champPriere"><span>Sujet de prière (facultatif)</span><input name="priere" maxlength="500" autocomplete="off"></label>
       </div>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- ======================= Ville précédente ======================= -->
+<div class="modal" id="mPassage" role="dialog" aria-modal="true" aria-labelledby="mPassageT" hidden>
+  <h2 id="mPassageT">Ville précédente</h2>
+  <form id="passageForm">
+    <div class="form-grid">
+      <label class="inp full"><span>Ville</span><select name="ville" class="ville-choice" required></select></label>
+      <label class="inp nouvelle-ville" hidden><span>Nom de la nouvelle ville</span><input name="nouvelleVille" list="dlVilles" maxlength="60" autocomplete="off"></label>
+      <label class="inp nouvelle-ville" hidden><span>Pays</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <label class="inp"><span>Année d'arrivée (facultatif)</span><input name="annee" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2025"></label>
+      <label class="inp"><span>A quitté cette ville le</span><input name="fin" type="date" required></label>
+      <p class="consigne full">Une date approximative suffit : seuls le mois et l'année sont affichés.</p>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- ======================= Jeûne ======================= -->
+<div class="modal" id="mJeune" role="dialog" aria-modal="true" aria-labelledby="mJeuneT" hidden>
+  <h2 id="mJeuneT">Nouveau jeûne</h2>
+  <form id="jeuneForm">
+    <div class="form-grid">
+      <label class="inp full"><span>Titre</span><input name="titre" required maxlength="120" autocomplete="off" placeholder="ex. Jeûne de rentrée"></label>
+      <label class="inp"><span>Date de début</span><input name="debut" type="date" required></label>
+      <label class="inp"><span>Date de fin (facultatif)</span><input name="fin" type="date"></label>
+      <label class="inp full"><span>Forme (facultatif)</span><input name="forme" maxlength="120" autocomplete="off" placeholder="ex. de 6 h à 18 h, jeûne de Daniel…"></label>
+      <label class="inp full"><span>Sujets de prière (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
@@ -588,9 +644,12 @@
       <label class="inp"><span>Pays</span><select name="pays" autocomplete="off" required></select></label>
       <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez votre ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees2"></label>
             <ul id="villesTrouvees2" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
-      <p class="consigne full">Tous les champs sont obligatoires. Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
+      <p class="consigne full">Votre ville n'est pas dans la liste ? Choisissez la plus proche.</p>
       <label class="inp full"><span>Votre statut dans l'équipe</span><select name="statut" required>
-        <option value="">Choisir…</option><option value="Nouveau">Nouveau</option><option value="En intégration">En intégration</option><option value="Membre">Membre de l'équipe</option></select></label>
+        <option value="">Choisir…</option><option value="Jeune converti">Jeune converti</option><option value="Membre">Membre de l'équipe</option></select></label>
+      <label class="inp full" id="infosDemenage" hidden><span>Si vous changez de ville : depuis quand ?</span><input name="demenage" type="date"></label>
+      <label class="inp"><span>Année de conversion (facultatif)</span><input name="annee_conversion" type="number" inputmode="numeric" step="1" data-annee></label>
+      <label class="inp"><span>Arrivée dans l'équipe (facultatif)</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee></label>
       <div class="inp full"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="case full"><input name="accord" type="checkbox" required>
         <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville et votre statut. La carte affiche un total par ville.</small></span></label>
@@ -623,8 +682,8 @@
     <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
-    son e-mail, la date et le contexte de la rencontre, son étape d'intégration, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa dernière connexion
+    son e-mail, la date et le contexte de la rencontre, son statut, son année de conversion, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, son année de conversion s'il l'indique, les jeûnes auxquels il participe, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

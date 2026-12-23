@@ -36,7 +36,7 @@ do $$
 declare
   sup uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); ali uuid := gen_random_uuid();
   bob uuid := gen_random_uuid(); att uuid := gen_random_uuid();
-  fiche uuid; sortie uuid; reunion uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
+  fiche uuid; sortie uuid; reunion uuid; jeune uuid; com uuid; t text; chemin text; ins uuid := gen_random_uuid(); n integer;
 begin
   update public.profils set role = 'membre' where role <> 'membre';
   delete from public.parametres where cle in ('validation_comptes', 'test');
@@ -55,12 +55,15 @@ begin
   insert into public.prieres (texte, auteur, auteur_id) values ('x', 'Alice Test', ali);
   insert into public.retraites (titre, ajoute_par, ajoute_par_id) values ('x', 'Alice Test', ali);
   insert into public.reunions (titre, debut_le, ajoute_par, ajoute_par_id) values ('x', now(), 'Alice Test', ali) returning id into reunion;
+  insert into public.passages (membre_id, ville, fin_le, ajoute_par, ajoute_par_id) values (fiche, 'Nice', '2024-06-01', 'Alice Test', ali);
+  insert into public.temps_jeune (titre, date_debut, ajoute_par, ajoute_par_id) values ('x', current_date, 'Alice Test', ali) returning id into jeune;
+  insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (jeune, 'Alice Test', ali);
   insert into public.objectifs (nom) values ('x');
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
   -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
-  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres'] loop
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
     perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
@@ -112,6 +115,32 @@ begin
   update public.reunions set debut_le = now() - interval '1 day' where id = reunion;
   perform pg_temp.essai('visio terminée', ali, format('select public.rejoindre_visio(%L)', reunion), 'refus');
   perform pg_temp.essai('admin supprime une réunion', adm, format('delete from public.reunions where id = %L', reunion), 'ok');
+
+  -- Parcours : un déménagement daté garde l'ancienne ville, une correction non.
+  update public.membres set annee_integration = 2025 where id = fiche;
+  perform pg_temp.essai('corriger la ville', bob, format('update public.membres set ville = ''Nancy'' where id = %L', fiche), 'ok');
+  if (select count(*) from public.passages where membre_id = fiche) <> 1 then raise exception 'ÉCHEC : une correction ne doit pas créer de passage'; end if;
+  perform pg_temp.essai('déménagement', bob, format('update public.membres set ville = ''Lyon'', ville_depuis = ''2026-06-15'' where id = %L', fiche), 'ok');
+  if not exists (select 1 from public.passages where membre_id = fiche and ville = 'Nancy' and annee_debut = 2025 and fin_le = '2026-06-15' and ajoute_par = 'Bob Test' and ajoute_par_id = bob) then raise exception 'ÉCHEC : passage non gardé'; end if;
+  perform pg_temp.essai('ajouter une ville précédente', bob, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par, ajoute_par_id) values (%L, ''Dijon'', ''2023-01-01'', ''Alice Test'', %L)', fiche, ali), 'ok');
+  if exists (select 1 from public.passages where ville = 'Dijon' and membre_id = fiche and ajoute_par_id <> bob) then raise exception 'ÉCHEC : passage signé au nom d''un autre'; end if;
+  perform pg_temp.essai('compte en attente ajoute un passage', att, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par) values (%L, ''Dijon'', ''2023-01-01'', ''x'')', fiche), 'refus');
+  perform pg_temp.essai('supprimer le passage saisi par un autre', bob, 'delete from public.passages where ville = ''Nice''', 'rien');
+  perform pg_temp.essai('noter un départ', bob, format('update public.membres set parti_le = current_date where id = %L', fiche), 'ok');
+  perform pg_temp.essai('année de conversion sans accord', bob, format('update public.membres set annee_conversion = 2020 where id = %L', fiche), 'refus');
+  perform pg_temp.essai('ancien statut', bob, format('update public.membres set statut = ''Nouveau'' where id = %L', fiche), 'refus');
+
+  -- Jeûne : chacun participe pour lui-même.
+  perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');
+  if not exists (select 1 from public.jeune_inscrits where jeune_id = jeune and auteur_id = bob and auteur = 'Bob Test') then raise exception 'ÉCHEC : inscription au jeûne au nom d''un autre'; end if;
+  perform pg_temp.essai('participer deux fois', bob, format('insert into public.jeune_inscrits (jeune_id, auteur) values (%L, ''x'')', jeune), 'refus');
+  perform pg_temp.essai('retirer la participation d''un autre', bob, format('delete from public.jeune_inscrits where auteur_id = %L', ali), 'rien');
+  perform pg_temp.essai('retirer la sienne', bob, format('delete from public.jeune_inscrits where auteur_id = %L', bob), 'ok');
+  perform pg_temp.essai('modifier le jeûne d''un autre', bob, format('update public.temps_jeune set titre = ''pirate'' where id = %L', jeune), 'rien');
+  perform pg_temp.essai('supprimer le jeûne d''un autre', bob, format('delete from public.temps_jeune where id = %L', jeune), 'rien');
+  perform pg_temp.essai('compte en attente propose un jeûne', att, 'insert into public.temps_jeune (titre, date_debut, ajoute_par) values (''x'', current_date, ''x'')', 'refus');
+  perform pg_temp.essai('auteur modifie son jeûne', ali, format('update public.temps_jeune set forme = ''Daniel'' where id = %L', jeune), 'ok');
+  perform pg_temp.essai('admin supprime un jeûne', adm, format('delete from public.temps_jeune where id = %L', jeune), 'ok');
 
   -- Réservé aux administrateurs.
   perform pg_temp.essai('membre ajoute des heures', ali, 'insert into public.priere_heures (heures, auteur) values (1, ''x'')', 'refus');
@@ -174,8 +203,9 @@ begin
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
   -- « Mes informations » : sa propre fiche seulement.
   perform pg_temp.essai('membre complète sa fiche', bob, 'select public.completer_ma_fiche(''{"pays":"Pays Test","ville":"Ville Bob","lat":1,"lon":2,"statut":"Membre","tel":"+33 6 11 22 33 44","accord":true,"nom":"Faux Nom"}'')', 'ok');
-  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"En intégration","tel":"+33 6 99 88 77 66","accord":true}'')', 'ok');
-  select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'En intégration' and tel = '+33 6 99 88 77 66' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
+  perform pg_temp.essai('… puis la corrige', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"lyon","statut":"Jeune converti","tel":"+33 6 99 88 77 66","accord":true,"demenage_le":"2026-09-01","annee_conversion":"2019","annee_integration":"2024"}'')', 'ok');
+  if not exists (select 1 from public.passages p join public.membres m on m.id = p.membre_id where m.compte_id = bob and p.ville = 'Ville Bob' and p.fin_le = '2026-09-01' and p.ajoute_par = 'Bob Test' and m.annee_conversion = 2019 and m.annee_integration = 2024) then raise exception 'ÉCHEC : déménagement non gardé'; end if;
+  select count(*) into n from public.membres where compte_id = bob and prenom = 'Bob' and nom = 'Test' and ville = 'Lyon' and statut = 'Jeune converti' and tel = '+33 6 99 88 77 66' and email = 'bob@test.invalid' and consentement_par = 'Bob Test' and ajoute_par = 'Bob Test';
   if n <> 1 or (select count(*) from public.membres where compte_id = bob) <> 1 then raise exception 'ÉCHEC : fiche personnelle incorrecte'; end if;
   perform pg_temp.essai('sans téléphone', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
   perform pg_temp.essai('statut interdit', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"super","tel":"+33 6 99 88 77 66","accord":true}'')', 'refus');
@@ -188,7 +218,7 @@ begin
   ins := gen_random_uuid();
   insert into auth.users (id, email, raw_user_meta_data) values (ins, 'ins2@test.invalid',
     '{"nom":"Pirate Test","pays":"Pays Test","ville":"Ville Piège","lat":9999,"lon":"x","statut":"super"}');
-  if not exists (select 1 from public.membres where compte_id = ins and statut = 'Nouveau' and nom = '' and email = '' and not consentement) then raise exception 'ÉCHEC : inscription sans accord'; end if;
+  if not exists (select 1 from public.membres where compte_id = ins and statut = 'Jeune converti' and nom = '' and email = '' and not consentement) then raise exception 'ÉCHEC : inscription sans accord'; end if;
   if exists (select 1 from public.villes where nom = 'Ville Piège' and lat is not null) then raise exception 'ÉCHEC : coordonnées invalides acceptées'; end if;
 
   -- Suppression d'un compte : ses saisies restent, signées de son nom.
@@ -198,8 +228,8 @@ begin
   -- Sauvegarde : restaure en gardant les auteurs d'origine.
   perform pg_temp.essai('admin restaure', adm, format('select public.importer_sauvegarde(%L)',
     jsonb_build_object('membres', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'prenom', 'Restaurée',
-      'nom', 'Fiche', 'ville', 'Lyon', 'ajoute_par', 'Ancien Auteur', 'ajoute_par_id', gen_random_uuid())))), 'ok');
-  if not exists (select 1 from public.membres where prenom = 'Restaurée' and ajoute_par = 'Ancien Auteur') then raise exception 'ÉCHEC : sauvegarde non restaurée'; end if;
+      'nom', 'Fiche', 'ville', 'Lyon', 'statut', 'À relancer', 'ajoute_par', 'Ancien Auteur', 'ajoute_par_id', gen_random_uuid())))), 'ok');
+  if not exists (select 1 from public.membres where prenom = 'Restaurée' and statut = 'Rétrograde' and ajoute_par = 'Ancien Auteur') then raise exception 'ÉCHEC : sauvegarde non restaurée'; end if;
 end;
 $$;
 
