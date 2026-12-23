@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 15;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 16;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },

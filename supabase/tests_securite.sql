@@ -138,6 +138,8 @@ begin
   perform pg_temp.essai('créer deux fois la même', bob, 'insert into public.assemblees (nom, ville, ajoute_par) values (''maison bob'', ''Lyon'', ''x'')', 'refus');
   perform pg_temp.essai('compte en attente crée une assemblée', att, 'insert into public.assemblees (nom, ville, ajoute_par) values (''x'', ''Lyon'', ''x'')', 'refus');
   perform pg_temp.essai('modifier l''assemblée d''un autre', bob, format('update public.assemblees set nom = ''pirate'' where id = %L', asm), 'rien');
+  perform pg_temp.essai('nommer le dirigeant de son assemblée', bob, 'update public.assemblees set dirigeant = ''Jean Test'' where nom = ''Maison Bob''', 'ok');
+  perform pg_temp.essai('nommer le dirigeant chez un autre', bob, format('update public.assemblees set dirigeant = ''pirate'' where id = %L', asm), 'rien');
   perform pg_temp.essai('supprimer l''assemblée d''un autre', bob, format('delete from public.assemblees where id = %L', asm), 'rien');
   perform pg_temp.essai('choisir une assemblée, dirigeant', bob, format('update public.membres set assemblee_id = %L, statut = ''Dirigeant d''''assemblée'' where id = %L', asm, fiche), 'ok');
   perform pg_temp.essai('admin supprime une assemblée', adm, format('delete from public.assemblees where id = %L', asm), 'ok');

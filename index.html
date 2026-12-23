@@ -571,6 +571,9 @@
             <ul id="villesTrouvees6" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
       <label class="inp"><span>Quartier (facultatif)</span><input name="quartier" maxlength="80" autocomplete="off"></label>
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
+      <label class="inp full"><span>Nom du dirigeant (facultatif)</span><input name="dirigeant" maxlength="200" autocomplete="off" list="dlDirigeants" placeholder="Prénom et nom" aria-describedby="consigneDirigeant"></label>
+      <datalist id="dlDirigeants"></datalist>
+      <p class="consigne full" id="consigneDirigeant"></p>
       <label class="inp"><span>Date de création</span><input name="date_creation" type="date"></label>
       <label class="inp"><span>ou seulement l'année</span><input name="annee_creation" type="number" inputmode="numeric" step="1" data-annee placeholder="ex. 2019"></label>
       <p class="consigne full">N'écrivez pas l'adresse exacte : c'est le domicile de quelqu'un.</p>

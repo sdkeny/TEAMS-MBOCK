@@ -161,9 +161,16 @@ function evolutionAssemblees() {
   $("#asmEvoTable").replaceChildren(tableau(["Année", "Créées", "Total"], data.map(d => [d.annee, d.nb, d.val])));
   $("#asmSansDate").textContent = sans ? `${pluriel(sans, "assemblée")} sans date de création, non ${sans > 1 ? "comptées" : "comptée"} ici.` : "";
 }
+/* Dirigeants : ceux dont la fiche le dit, puis les noms écrits sur l'assemblée, sans répéter. */
+const chefsFiches = a => membresAssemblee(a.id).filter(m => m.statut === "Dirigeant d'assemblée").map(nomComplet);
+function dirigeants(a) {
+  const noms = chefsFiches(a);
+  (a.dirigeant || "").split(",").map(x => x.trim()).filter(Boolean).forEach(x => { if (!noms.some(n => norm(n) === norm(x))) noms.push(x); });
+  return noms;
+}
 const detailsOuverts = new Set();
 function carteAssemblee(a) {
-  const gens = membresAssemblee(a.id), chefs = gens.filter(m => m.statut === "Dirigeant d'assemblée"), mienne = maFiche()?.assemblee_id === a.id;
+  const gens = membresAssemblee(a.id), chefs = dirigeants(a), mienne = maFiche()?.assemblee_id === a.id;
   const choisir = bouton(mienne ? "La quitter" : "C'est la mienne", "sm", () => {
     const f = maFiche();
     if (!f) return informer("Complétez d'abord vos informations", "Cliquez sur votre nom, puis sur « Compléter mes informations » : vous pourrez y choisir votre assemblée.");
@@ -175,7 +182,7 @@ function carteAssemblee(a) {
     h("div", { class: "grow" }, h("h3", null, a.nom, mienne ? [" ", h("span", { class: "pill" }, "La mienne")] : null),
       h("div", { class: "sub" }, [a.ville, paysDe(a.ville) !== "France" ? paysDe(a.ville) : "", a.quartier].filter(Boolean).join(" · ")),
       a.annee_creation ? h("div", { class: "sub" }, a.date_creation ? `Créée le ${fmtDate(a.date_creation)}` : `Créée en ${a.annee_creation}`) : null,
-      h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.map(nomComplet).join(", ")}` : "Dirigeant non indiqué")),
+      h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.join(", ")}` : "Dirigeant non indiqué")),
     h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", "Modifier cette assemblée", () => ouvrirAssemblee(a)), btnIcone("supprimer", "Supprimer cette assemblée", async () => {
       if (await confirmer(`Supprimer « ${a.nom} » ?`, gens.length ? `Les fiches des ${pluriel(gens.length, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
     })] : null)), gens.length ? plus : h("div", { class: "sub" }, "Personne ne l'a encore choisie."));
@@ -203,8 +210,11 @@ function ouvrirAssemblee(a, retour = null) {
   retourAssemblee = retour;
   $("#mAssembleeT").textContent = a ? "Modifier l'assemblée" : "Nouvelle assemblée de maison";
   remplirVilles(f, a ? a.ville : retour ? retour.form.ville.value : "");
-  if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; f.date_creation.value = jour(a.date_creation); f.annee_creation.value = a.annee_creation || ""; }
+  if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; f.dirigeant.value = a.dirigeant || ""; f.date_creation.value = jour(a.date_creation); f.annee_creation.value = a.annee_creation || ""; }
   $(".err", f).textContent = "";
+  const deja = a ? chefsFiches(a) : [];
+  $("#dlDirigeants").replaceChildren(...[...new Set(actifs().map(nomComplet))].sort(alpha).map(n => h("option", { value: n })));
+  $("#consigneDirigeant").textContent = deja.length ? `Déjà indiqué par sa fiche : ${deja.join(", ")}.` : "Même s'il n'a pas de fiche sur le site. S'ils sont plusieurs, séparez les noms par une virgule.";
   ouvrirModal("mAssemblee", "#assembleeForm [name=nom]");
 }
 function revenirAssemblee(id) {
@@ -227,7 +237,7 @@ $("#assembleeForm").addEventListener("submit", async e => {
   btn.disabled = false;
   if (choix.erreur) { err.textContent = choix.erreur; return; }
   if (ETAT.assemblees.some(a => a.id !== id && a.ville === choix.ville && norm(a.nom) === norm(nom))) { err.textContent = `« ${nom} » existe déjà à ${choix.ville} : choisissez-la dans la liste.`; return; }
-  const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim(), date_creation: f.date_creation.value || null, annee_creation: entier(f.annee_creation.value) || null };
+  const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim(), dirigeant: f.dirigeant.value.trim().replace(/\s+/g, " "), date_creation: f.date_creation.value || null, annee_creation: entier(f.annee_creation.value) || null };
   const res = await ecrire(btn, () => id ? sb.from("assemblees").update(ligne).eq("id", id).select().single()
     : sb.from("assemblees").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["villes", "assemblees"], err);
   if (!res) return;

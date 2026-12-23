@@ -94,6 +94,8 @@ create unique index if not exists idx_assemblees_nom on public.assemblees (lower
 -- Création de l'assemblée : la date si elle est connue, sinon l'année seule.
 alter table public.assemblees add column if not exists date_creation  date;
 alter table public.assemblees add column if not exists annee_creation integer check (annee_creation between 1900 and 2100);
+-- Dirigeant écrit à la main, quand il n'a pas de fiche.
+alter table public.assemblees add column if not exists dirigeant text not null default '' check (length(dirigeant) <= 200);
 alter table public.membres add column if not exists assemblee_id uuid references public.assemblees on delete set null;
 create index if not exists idx_membres_assemblee on public.membres (assemblee_id);
 
@@ -271,7 +273,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 15 $$;
+returns integer language sql stable set search_path = '' as $$ select 16 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
