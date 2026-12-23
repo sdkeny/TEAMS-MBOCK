@@ -135,14 +135,22 @@ begin
   perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');
   if not exists (select 1 from public.jeune_inscrits where jeune_id = jeune and auteur_id = bob and auteur = 'Bob Test') then raise exception 'ÉCHEC : inscription au jeûne au nom d''un autre'; end if;
   perform pg_temp.essai('participer deux fois', bob, format('insert into public.jeune_inscrits (jeune_id, auteur) values (%L, ''x'')', jeune), 'refus');
+  perform pg_temp.essai('rendre compte', bob, format('update public.jeune_inscrits set etat = ''En cours'', partiels = 2, complets = 1 where auteur_id = %L', bob), 'ok');
+  perform pg_temp.essai('état inconnu', bob, format('update public.jeune_inscrits set etat = ''x'' where auteur_id = %L', bob), 'refus');
+  perform pg_temp.essai('modifier le compte rendu d''un autre', bob, format('update public.jeune_inscrits set complets = 9 where auteur_id = %L', ali), 'rien');
+  perform pg_temp.essai('admin modifie le compte rendu d''un autre', adm, format('update public.jeune_inscrits set complets = 9 where auteur_id = %L', ali), 'rien');
   perform pg_temp.essai('retirer la participation d''un autre', bob, format('delete from public.jeune_inscrits where auteur_id = %L', ali), 'rien');
   perform pg_temp.essai('retirer la sienne', bob, format('delete from public.jeune_inscrits where auteur_id = %L', bob), 'ok');
   perform pg_temp.essai('modifier le jeûne d''un autre', bob, format('update public.temps_jeune set titre = ''pirate'' where id = %L', jeune), 'rien');
   perform pg_temp.essai('supprimer le jeûne d''un autre', bob, format('delete from public.temps_jeune where id = %L', jeune), 'rien');
   perform pg_temp.essai('compte en attente propose un jeûne', att, 'insert into public.temps_jeune (titre, date_debut, ajoute_par) values (''x'', current_date, ''x'')', 'refus');
-  perform pg_temp.essai('auteur modifie son jeûne', ali, format('update public.temps_jeune set forme = ''Daniel'' where id = %L', jeune), 'ok');
-  perform pg_temp.essai('jeûne partiel', ali, format('update public.temps_jeune set type = ''Partiel'' where id = %L', jeune), 'ok');
-  perform pg_temp.essai('type de jeûne inconnu', ali, format('update public.temps_jeune set type = ''x'' where id = %L', jeune), 'refus');
+  perform pg_temp.essai('membre définit un jeûne', ali, 'insert into public.temps_jeune (titre, date_debut, ajoute_par) values (''x'', current_date, ''x'')', 'refus');
+  perform pg_temp.essai('membre modifie un jeûne', ali, format('update public.temps_jeune set nombre = 3 where id = %L', jeune), 'rien');
+  perform pg_temp.essai('membre supprime un jeûne', ali, format('delete from public.temps_jeune where id = %L', jeune), 'rien');
+  perform pg_temp.essai('admin définit un jeûne', adm, 'insert into public.temps_jeune (titre, date_debut, nombre, ajoute_par) values (''Jeûne admin'', current_date, 5, ''x'')', 'ok');
+  perform pg_temp.essai('admin modifie un jeûne', adm, format('update public.temps_jeune set nombre = 3 where id = %L', jeune), 'ok');
+  perform pg_temp.essai('jeûne partiel', adm, format('update public.temps_jeune set type = ''Partiel'' where id = %L', jeune), 'ok');
+  perform pg_temp.essai('type de jeûne inconnu', adm, format('update public.temps_jeune set type = ''x'' where id = %L', jeune), 'refus');
   perform pg_temp.essai('admin supprime un jeûne', adm, format('delete from public.temps_jeune where id = %L', jeune), 'ok');
 
   -- Réservé aux administrateurs.

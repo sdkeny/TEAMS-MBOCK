@@ -747,56 +747,45 @@ const etatJeune = j => finJeune(j) < aujourdhui() ? "passe" : jour(j.date_debut)
 const joursJeune = j => Math.round((new Date(finJeune(j)) - new Date(jour(j.date_debut))) / 864e5) + 1;
 const inscritsJeune = id => ETAT.jeune_inscrits.filter(x => x.jeune_id === id).sort((a, b) => alpha(a.auteur, b.auteur));
 
+/* « 2 partiels · 1 complet » */
+const detailJeunes = (p, c) => [p ? pluriel(p, "partiel") : "", c ? pluriel(c, "complet") : ""].filter(Boolean).join(" · ");
+const ETATS_JEUNE = { "À venir": "var(--st-converti)", "En cours": "var(--warning)", "Effectué": "var(--good)" };
+
 function afficherJeune() {
   const liste = ETAT.temps_jeune, avenir = liste.filter(j => etatJeune(j) !== "passe").sort((a, b) => a.date_debut.localeCompare(b.date_debut));
-  const passes = liste.filter(j => etatJeune(j) === "passe").sort(recent("date_debut")), proch = avenir[0], an = String(new Date().getFullYear());
-  const annee = passes.filter(j => jour(j.date_debut).startsWith(an));
+  const passes = liste.filter(j => etatJeune(j) === "passe").sort(recent("date_debut")), proch = avenir[0], gens = proch ? inscritsJeune(proch.id) : [];
+  const faits = ETAT.jeune_inscrits.filter(x => x.etat === "Effectué"), p = somme(faits, "partiels"), c = somme(faits, "complets");
   kpis("#kpiJeune", [
-    [proch && etatJeune(proch) === "encours" ? "En ce moment" : "Prochain jeûne", proch ? fmtCourt(proch.date_debut) : "—", proch ? proch.titre : "à planifier"],
-    ["Participants", proch ? inscritsJeune(proch.id).length : 0, proch ? "à ce jeûne" : "aucun jeûne prévu"],
-    ["Jeûnes vécus", passes.length, passes.length ? pluriel(somme(passes.map(j => ({ n: inscritsJeune(j.id).length })), "n"), "participation") : "aucun pour l'instant"],
-    [`Jours de jeûne en ${an}`, annee.reduce((t, j) => t + joursJeune(j), 0), pluriel(annee.length, "temps de jeûne", "temps de jeûne")]
+    [proch && etatJeune(proch) === "encours" ? "En ce moment" : "Prochain jeûne", proch ? fmtCourt(proch.date_debut) : "—", proch ? proch.titre : "à définir"],
+    ["Participants", gens.length, proch ? "à ce jeûne" : "aucun jeûne prévu"],
+    ["Jeûnes effectués", p + c, detailJeunes(p, c) || "aucun pour l'instant"],
+    ["Temps de jeûne passés", passes.length, passes.length ? `le dernier : ${passes[0].titre}` : "aucun pour l'instant"]
   ]);
-  $("#jeuneAvenir").replaceChildren(...(avenir.length ? avenir.map(carteJeune) : [vide("Aucun jeûne prévu pour l'instant.", btnAjouter("Proposer un jeûne", "add-jeune"))]));
+  $("#jeuneAvenir").replaceChildren(...(avenir.length ? avenir.map(carteJeune) : [vide("Aucun jeûne prévu pour l'instant.", suisAdmin() ? btnAjouter("Définir un jeûne", "add-jeune") : "")]));
   $("#jeunesPasses").hidden = !passes.length;
   $("#jeunePasse").replaceChildren(...passes.map(carteJeune));
 }
 function carteJeune(j) {
   const etat = etatJeune(j), gens = inscritsJeune(j.id), mien = gens.find(x => x.auteur_id === moi.id), n = joursJeune(j);
-  const participer = etat === "passe" ? null : bouton(mien ? "Je ne participe plus" : "Je participe", mien ? "" : "primary", () => ecrire(participer, () => mien
-    ? sb.from("jeune_inscrits").delete().eq("id", mien.id) : sb.from("jeune_inscrits").insert({ jeune_id: j.id, auteur: moi.nom, auteur_id: moi.id }), ["jeune_inscrits"]));
   return h("article", { class: "sortie reunion" + (etat === "passe" ? "" : " avenir") }, boiteDate(j.date_debut),
     h("div", { class: "main" }, etat === "encours" ? h("span", { class: "pill" }, "En cours") : null, h("h3", null, j.titre),
-      h("div", { class: "lieu" }, [j.type ? `Jeûne ${j.type.toLowerCase()}` : "", n > 1 ? `${n} jours, du ${fmtCourt(j.date_debut)} au ${fmtCourt(finJeune(j))}` : "1 jour", j.forme, `proposé par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
-    participer,
-    peutCorriger(j.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
-      if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec la liste des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
+      h("div", { class: "lieu" }, [n > 1 ? `du ${fmtCourt(j.date_debut)} au ${fmtCourt(finJeune(j))}` : "1 jour", j.nombre ? pluriel(j.nombre, "jeûne") : "", j.type ? `jeûne ${j.type.toLowerCase()}` : "", j.forme, `défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
+    bouton(mien ? "Mon compte rendu" : "Rejoindre le jeûne", mien ? "" : "primary", () => ouvrirRapport(j, mien)),
+    suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
+      if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
     })) : null,
-    j.note ? h("p", { class: "note-txt" }, j.note) : null,
-    h("p", { class: "note-txt jeuneurs" }, gens.length ? [h("b", null, pluriel(gens.length, "participant")), ` : ${gens.map(x => x.auteur).join(", ")}`] : "Aucun participant pour l'instant."));
+    j.note ? h("p", { class: "note-txt" }, h("b", null, "Sujets de prière : "), j.note) : null,
+    h("div", { class: "note-txt jeuneurs" }, gens.length ? [h("b", null, pluriel(gens.length, "participant")), h("ul", { class: "journal" }, gens.map(x => h("li", null, avatar(x.auteur, x.auteur_id),
+      h("span", { class: "grow" }, h("b", null, x.auteur), h("br"), detailJeunes(x.partiels, x.complets) || "compte rendu à compléter"), badge(x.etat, ETATS_JEUNE[x.etat]))))] : "Aucun participant pour l'instant."));
 }
 let jeuneEdite = null;
-/* On saisit le nombre de jours : la date de fin s'en déduit. */
-function finSaisie(f) {
-  const d = dateObj(f.debut.value), n = entier(f.jours.value);
-  if (!d || !n) return null;
-  d.setDate(d.getDate() + n - 1);
-  return isoJour(d);
-}
-function majFinJeune() {
-  const f = $("#jeuneForm"), fin = finSaisie(f);
-  $("#jeuneFin").textContent = !fin ? "" : fin === f.debut.value ? "Un seul jour." : `Dernier jour : ${fmtDate(fin)}.`;
-}
-$("#jeuneForm").addEventListener("input", majFinJeune);
 function ouvrirJeune(j) {
   const f = $("#jeuneForm");
   f.reset();
   jeuneEdite = j?.id || null;
   $("#mJeuneT").textContent = j ? "Modifier le jeûne" : "Nouveau jeûne";
   f.debut.value = j ? jour(j.date_debut) : aujourdhui();
-  f.jours.value = j ? joursJeune(j) : 1;
-  if (j) ["titre", "type", "forme", "note"].forEach(k => { f[k].value = j[k] || ""; });
-  majFinJeune();
+  if (j) { f.fin.value = finJeune(j); ["titre", "nombre", "note"].forEach(k => { f[k].value = j[k] || ""; }); }
   $(".err", f).textContent = "";
   ouvrirModal("mJeune");
 }
@@ -805,14 +794,47 @@ $("#jeuneForm").addEventListener("submit", async e => {
   const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), id = jeuneEdite;
   err.textContent = "";
   if (!g("titre")) { err.textContent = "Indiquez un titre."; return; }
-  const fin = finSaisie(f);
-  if (!fin) { err.textContent = "Indiquez la date de début et le nombre de jours."; return; }
-  const ligne = { titre: g("titre"), date_debut: g("debut"), date_fin: fin === g("debut") ? null : fin, type: g("type"), forme: g("forme"), note: g("note") };
+  if (g("fin") < g("debut")) { err.textContent = "La date de fin doit suivre la date de début."; return; }
+  const ligne = { titre: g("titre"), date_debut: g("debut"), date_fin: g("fin"), nombre: entier(g("nombre")), note: g("note") };
   if (!await ecrire(e.submitter, () => id ? sb.from("temps_jeune").update(ligne).eq("id", id)
     : sb.from("temps_jeune").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["temps_jeune"], err)) return;
   f.reset();
   fermerTout();
   toast(id ? "Jeûne mis à jour." : "Jeûne enregistré.");
+});
+
+/* ---------- Rejoindre un jeûne, et en rendre compte ---------- */
+let rapportDe = null;           // { jeune, id } ; id vide = la personne rejoint
+function ouvrirRapport(j, mien) {
+  const f = $("#rapportForm");
+  f.reset();
+  rapportDe = { jeune: j.id, id: mien?.id || null };
+  $("#mRapportT").textContent = mien ? "Mon compte rendu" : "Rejoindre le jeûne";
+  $("#rapportJeune").textContent = [j.titre, j.nombre ? `${pluriel(j.nombre, "jeûne")} à faire en équipe` : ""].filter(Boolean).join(" · ");
+  f.etat.value = mien ? mien.etat : { passe: "Effectué", encours: "En cours", avenir: "À venir" }[etatJeune(j)];
+  f.partiels.value = mien?.partiels || "";
+  f.complets.value = mien?.complets || "";
+  $("#rapportQuitter").hidden = !mien;
+  $(".err", f).textContent = "";
+  ouvrirModal("mRapport");
+}
+$("#rapportForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), { jeune, id } = rapportDe, ligne = { etat: f.etat.value, partiels: entier(f.partiels.value), complets: entier(f.complets.value) };
+  err.textContent = "";
+  if (!ligne.partiels && !ligne.complets) { err.textContent = "Indiquez combien de jeûnes : partiels, complets, ou les deux."; return; }
+  if (!await ecrire(e.submitter, () => id ? sb.from("jeune_inscrits").update(ligne).eq("id", id)
+    : sb.from("jeune_inscrits").insert({ ...ligne, jeune_id: jeune, auteur: moi.nom, auteur_id: moi.id }), ["jeune_inscrits"], err)) return;
+  f.reset();
+  fermerTout();
+  toast(id ? "Compte rendu enregistré." : "Vous avez rejoint le jeûne.");
+});
+$("#rapportQuitter").addEventListener("click", async e => {
+  const btn = e.currentTarget, id = rapportDe.id;
+  if (!await confirmer("Quitter ce jeûne ?", "Votre compte rendu sera effacé.", "Quitter")) return;
+  if (!await ecrire(btn, () => sb.from("jeune_inscrits").delete().eq("id", id), ["jeune_inscrits"], $("#rapportForm .err"))) return;
+  $("#rapportForm").reset();
+  fermerTout();
 });
 
 /* ======================= Évangélisation ======================= */

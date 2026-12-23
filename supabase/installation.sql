@@ -183,6 +183,11 @@ create table if not exists public.jeune_inscrits (
   cree_le    timestamptz not null default now(),
   unique (jeune_id, auteur_id)
 );
+-- L'administrateur fixe le nombre de jeûnes ; chacun rend compte des siens.
+alter table public.temps_jeune    add column if not exists nombre   integer check (nombre between 1 and 366);
+alter table public.jeune_inscrits add column if not exists partiels integer not null default 0 check (partiels between 0 and 366);
+alter table public.jeune_inscrits add column if not exists complets integer not null default 0 check (complets between 0 and 366);
+alter table public.jeune_inscrits add column if not exists etat     text not null default 'À venir' check (etat in ('À venir', 'En cours', 'Effectué'));
 
 -- Accès au serveur vidéo LiveKit, rempli par visio.sql. Ce schéma n'est pas exposé
 -- par l'API et personne n'y a de droit : seule rejoindre_visio lit le secret.
@@ -249,7 +254,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 11 $$;
+returns integer language sql stable set search_path = '' as $$ select 12 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -741,7 +746,7 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','commentaires','prieres','sorties','retraites','reunions','passages','temps_jeune','jeune_inscrits'] loop
+  foreach t in array array['membres','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
   end loop;
@@ -764,9 +769,15 @@ drop policy if exists reunions_maj on public.reunions;
 create policy reunions_maj on public.reunions for update to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 
+-- Jeûnes : définis par les administrateurs ; chacun ne corrige que son compte rendu.
+drop policy if exists temps_jeune_ajout on public.temps_jeune;
+create policy temps_jeune_ajout on public.temps_jeune for insert to authenticated with check ((select public.est_admin()));
 drop policy if exists temps_jeune_maj on public.temps_jeune;
 create policy temps_jeune_maj on public.temps_jeune for update to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+  using ((select public.est_admin())) with check ((select public.est_admin()));
+drop policy if exists jeune_inscrits_maj on public.jeune_inscrits;
+create policy jeune_inscrits_maj on public.jeune_inscrits for update to authenticated
+  using ((select public.est_valide()) and auteur_id = auth.uid()) with check ((select public.est_valide()) and auteur_id = auth.uid());
 
 -- Suppression : l'auteur ou un administrateur (fiches : administrateurs seulement).
 drop policy if exists membres_suppr on public.membres;
@@ -791,8 +802,7 @@ drop policy if exists passages_suppr on public.passages;
 create policy passages_suppr on public.passages for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 drop policy if exists temps_jeune_suppr on public.temps_jeune;
-create policy temps_jeune_suppr on public.temps_jeune for delete to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+create policy temps_jeune_suppr on public.temps_jeune for delete to authenticated using ((select public.est_admin()));
 drop policy if exists jeune_inscrits_suppr on public.jeune_inscrits;
 create policy jeune_inscrits_suppr on public.jeune_inscrits for delete to authenticated
   using ((select public.est_valide()) and (auteur_id = auth.uid() or (select public.est_admin())));

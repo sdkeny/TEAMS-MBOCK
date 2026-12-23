@@ -347,8 +347,8 @@
   <!-- ======================= JEÛNE ======================= -->
   <section class="view" data-page="jeune" hidden>
     <div class="view-head">
-      <div class="grow"><h1>Jeûne</h1><p>Les temps de jeûne de l'équipe. Chacun participe librement, selon sa santé.</p></div>
-      <button class="btn primary" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
+      <div class="grow"><h1>Jeûne</h1><p>Rejoignez un jeûne de l'équipe, puis faites votre compte rendu. Chacun participe selon sa santé.</p></div>
+      <button class="btn primary admin-only" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
     </div>
     <dl class="kpis" id="kpiJeune"></dl>
     <section><h2 class="titre-liste">En cours et à venir</h2><div id="jeuneAvenir"></div></section>
@@ -497,15 +497,33 @@
     <div class="form-grid">
       <label class="inp full"><span>Titre</span><input name="titre" required maxlength="120" autocomplete="off" placeholder="ex. Jeûne de rentrée"></label>
       <label class="inp"><span>Date de début</span><input name="debut" type="date" required></label>
-      <label class="inp"><span>Nombre de jours</span><input name="jours" type="number" min="1" max="366" step="1" inputmode="numeric" required aria-describedby="jeuneFin"></label>
-      <p class="consigne full" id="jeuneFin" role="status"></p>
-      <label class="inp full"><span>Partiel ou complet ?</span><select name="type" required>
-        <option value="">Choisir…</option><option value="Partiel">Jeûne partiel</option><option value="Complet">Jeûne complet</option></select></label>
-      <label class="inp full"><span>Précisions (facultatif)</span><input name="forme" maxlength="120" autocomplete="off" placeholder="ex. de 6 h à 18 h, jeûne de Daniel…"></label>
+      <label class="inp"><span>Date de fin</span><input name="fin" type="date" required></label>
+      <label class="inp full"><span>Nombre de jeûnes</span><input name="nombre" type="number" min="1" max="366" step="1" inputmode="numeric" required placeholder="ex. 21"></label>
       <label class="inp full"><span>Sujets de prière (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- ======================= Compte rendu de jeûne ======================= -->
+<div class="modal" id="mRapport" role="dialog" aria-modal="true" aria-labelledby="mRapportT" hidden>
+  <h2 id="mRapportT">Rejoindre le jeûne</h2>
+  <form id="rapportForm">
+    <div class="form-grid">
+      <p class="full"><b id="rapportJeune"></b></p>
+      <label class="inp full"><span>Où en êtes-vous ?</span><select name="etat">
+        <option value="À venir">À venir</option><option value="En cours">En cours</option><option value="Effectué">Déjà effectué</option></select></label>
+      <label class="inp"><span>Combien de jeûnes partiels ?</span><input name="partiels" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="inp"><span>Combien de jeûnes complets ?</span><input name="complets" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
+      <p class="consigne full">Toute l'équipe verra votre compte rendu. Vous pourrez le modifier à tout moment.</p>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost danger" type="button" id="rapportQuitter">Quitter le jeûne</button>
       <button class="btn ghost" type="button" data-close>Annuler</button>
       <button class="btn primary" type="submit">Enregistrer</button>
     </div>
@@ -684,7 +702,7 @@
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
     son e-mail, la date et le contexte de la rencontre, son statut, la date de sa rencontre avec le Seigneur, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe, la date de sa dernière connexion
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe et ses comptes rendus, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>

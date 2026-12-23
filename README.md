@@ -30,9 +30,10 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Lire les données | | ✓ | ✓ | ✓ |
 | Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
-| Proposer un jeûne, y participer | | ✓ | ✓ | ✓ |
+| Rejoindre un jeûne et faire son compte rendu | | ✓ | ✓ | ✓ |
+| Définir, modifier ou supprimer un jeûne | | | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
-| Modifier ou supprimer une sortie, une retraite, une réunion, un jeûne | | les siennes | ✓ | ✓ |
+| Modifier ou supprimer une sortie, une retraite, une réunion | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Saisir les heures et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
