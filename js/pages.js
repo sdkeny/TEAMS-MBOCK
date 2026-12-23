@@ -761,9 +761,32 @@ function afficherJeune() {
     ["Jeûnes effectués", p + c, detailJeunes(p, c) || "aucun pour l'instant"],
     ["Temps de jeûne passés", passes.length, passes.length ? `le dernier : ${passes[0].titre}` : "aucun pour l'instant"]
   ]);
+  afficherDiagJeune();
   $("#jeuneAvenir").replaceChildren(...(avenir.length ? avenir.map(carteJeune) : [vide("Aucun jeûne prévu pour l'instant.", suisAdmin() ? btnAjouter("Définir un jeûne", "add-jeune") : "")]));
   $("#jeunesPasses").hidden = !passes.length;
   $("#jeunePasse").replaceChildren(...passes.map(carteJeune));
+}
+/* Diagramme : une barre par temps de jeûne, partiels puis complets. Les 12 plus récents. */
+$("#diagEtat").addEventListener("change", afficherDiagJeune);
+function afficherDiagJeune() {
+  const sel = $("#diagEtat");
+  options(sel, [["Tous les états", ""], ["Déjà effectués", "Effectué"], ["En cours", "En cours"], ["À venir", "À venir"]]);
+  const utiles = ETAT.jeune_inscrits.filter(x => x.partiels || x.complets), garde = utiles.filter(x => !sel.value || x.etat === sel.value);
+  $("#diagJeune").hidden = !utiles.length;
+  const data = ETAT.temps_jeune.slice().sort(recent("date_debut")).map(j => {
+    const l = garde.filter(x => x.jeune_id === j.id);
+    return { j, p: somme(l, "partiels"), c: somme(l, "complets"), n: l.length };
+  }).filter(d => d.p + d.c).slice(0, 12);
+  const max = Math.max(1, ...data.map(d => d.p + d.c));
+  const cle = (classe, nom, v) => h("span", null, h("i", { class: classe }), `${nom} : `, h("b", null, nombre(v)));
+  $("#diagLegende").replaceChildren(cle("partiel", "Partiels", somme(data, "p")), cle("complet", "Complets", somme(data, "c")));
+  $("#diagBarres").replaceChildren(...(data.length ? data.map(d => avecTip(h("li", null,
+    h("span", { class: "dj-nom" }, d.j.titre, h("small", null, fmtCourt(d.j.date_debut))),
+    h("span", { class: "dj-piste", "aria-hidden": "true" }, h("span", { style: `width:${(d.p + d.c) / max * 100}%` },
+      d.p ? h("i", { class: "partiel", style: `flex:${d.p}` }) : null, d.c ? h("i", { class: "complet", style: `flex:${d.c}` }) : null)),
+    h("span", { class: "dj-val" }, detailJeunes(d.p, d.c))), d.j.titre,
+    [["Partiels", nombre(d.p)], ["Complets", nombre(d.c)], ["Participants", nombre(d.n)]])) : [h("li", { class: "muted-line" }, "Aucun compte rendu dans cette catégorie.")]));
+  $("#diagTable").replaceChildren(tableau(["Jeûne", "Partiels", "Complets", "Total", "Participants"], data.map(d => [d.j.titre, d.p, d.c, d.p + d.c, d.n])));
 }
 function carteJeune(j) {
   const etat = etatJeune(j), gens = inscritsJeune(j.id), mien = gens.find(x => x.auteur_id === moi.id), n = joursJeune(j);

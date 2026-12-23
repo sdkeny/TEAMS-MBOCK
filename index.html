@@ -351,6 +351,14 @@
       <button class="btn primary admin-only" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
     </div>
     <dl class="kpis" id="kpiJeune"></dl>
+    <section class="panel" id="diagJeune" hidden>
+      <div class="panel-head"><h2>Jeûnes partiels et complets</h2>
+        <label class="field petit"><svg class="ico"><use href="#i-filtre"/></svg><select id="diagEtat" aria-label="Comptes rendus affichés"></select></label></div>
+      <p class="panel-sub">Total des comptes rendus, pour chaque temps de jeûne.</p>
+      <p class="dj-legende" id="diagLegende"></p>
+      <ul class="dj" id="diagBarres"></ul>
+      <details class="chiffres"><summary>Voir les chiffres</summary><div id="diagTable"></div></details>
+    </section>
     <section><h2 class="titre-liste">En cours et à venir</h2><div id="jeuneAvenir"></div></section>
     <section id="jeunesPasses" hidden><h2 class="titre-liste">Passés</h2><div id="jeunePasse"></div></section>
   </section>

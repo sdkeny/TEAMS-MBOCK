@@ -20,7 +20,7 @@
   --ink: #10242a; --ink-2: #3b5157; --muted: #546a70;
   --grid: #e2eaea; --axis: #b4c6c9; --border: #d5e0e1; --champ: #7d9297;
   --brand: #0b6b7a; --brand-hover: #084f5b; --brand-fond: #0b6b7a; --brand-soft: #dcf0f1; --brand-deep: #0a4450;
-  --st-membre: #0e7c8c; --st-converti: #5468d4; --st-retrograde: #d2493f;
+  --st-membre: #0e7c8c; --j-partiel: #c28100; --j-complet: #0080a0; --st-converti: #5468d4; --st-retrograde: #d2493f;
   --mer: #e3eef1; --terre: #f9fbfb; --terre-trait: #cbdadc; --terre-active: #c3e2e5;
   --good: #1b8a4b; --good-text: #14693a; --warning: #d99a0b; --critical: #c23434; --critical-text: #a92828; --critical-soft: #fbe9e9;
   --ombre: 0 18px 50px rgba(8, 36, 43, .24);
@@ -36,7 +36,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
+  --st-membre: #3db0c0; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -49,7 +49,7 @@
   --ink: #eaf3f4; --ink-2: #bfd0d3; --muted: #95aaae;
   --grid: #213439; --axis: #40585e; --border: #273c41; --champ: #648087;
   --brand: #62c6d3; --brand-hover: #0a5b68; --brand-fond: #0d7080; --brand-soft: #143d45; --brand-deep: #c9eef2;
-  --st-membre: #3db0c0; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
+  --st-membre: #3db0c0; --j-partiel: #c98f1c; --j-complet: #149dba; --st-converti: #8b9bf0; --st-retrograde: #ee766c;
   --mer: #0e1b1f; --terre: #1d3035; --terre-trait: #2f464c; --terre-active: #1f5a65;
   --good: #37b26c; --good-text: #6fd39b; --warning: #e5b13a; --critical: #e36262; --critical-text: #f29a9a; --critical-soft: #3a2022;
   --ombre: 0 18px 50px rgba(0, 0, 0, .6);
@@ -319,6 +319,18 @@ a { color: var(--brand); text-underline-offset: 2px; }
 .b-val small { font-size: 13px; font-weight: 450; color: var(--muted); }
 .barres .muted-line { padding-left: 8px; }
 
+/* Diagramme des jeûnes */
+.dj-legende { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 4px 0 12px; font-size: 14px; }
+.dj-legende i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; }
+.dj li:not(.muted-line) { display: grid; grid-template-columns: 190px 1fr 170px; align-items: center; gap: 14px; padding: 7px 0; font-size: 14px; }
+.dj-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dj-nom small { display: block; font-size: 12.5px; color: var(--muted); }
+.dj-piste > span { display: flex; gap: 2px; height: 16px; min-width: 6px; }
+.dj-piste i { min-width: 2px; }
+.dj-piste i:last-child { border-radius: 0 4px 4px 0; }
+.partiel { background: var(--j-partiel); }
+.complet { background: var(--j-complet); }
+.dj-val { font-variant-numeric: tabular-nums; }
 .ch-grid { stroke: var(--grid); }
 .ch-tick { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 .ch-area { fill: var(--brand); fill-opacity: .1; }
@@ -329,6 +341,7 @@ a { color: var(--brand); text-underline-offset: 2px; }
 .ch-bar:hover { fill-opacity: .8; }
 .ch-empty { font-size: 13px; fill: var(--muted); }
 .chiffres { margin-top: 8px; font-size: 13.5px; }
+.chiffres > div { overflow-x: auto; }
 .chiffres summary { color: var(--brand); cursor: pointer; width: fit-content; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); font-weight: 500; }
@@ -589,6 +602,10 @@ thead th { color: var(--muted); }
   .zoom { position: static; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
   .zoom button { width: auto; height: 44px; }
   .zoom button + button { border-top: 0; border-left: 1px solid var(--border); }
+}
+@media (max-width: 760px) {
+  .dj li:not(.muted-line) { grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .dj-piste { grid-row: 2; grid-column: 1 / -1; }
 }
 @media (max-width: 400px) {
   .navlink { font-size: 10px; padding-inline: 0; letter-spacing: -.03em; }      /* sept onglets */
