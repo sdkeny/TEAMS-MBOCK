@@ -421,7 +421,22 @@
       <button class="btn primary" type="button" data-action="add-sortie"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle action</button>
     </div>
     <dl class="kpis" id="kpiSorties"></dl>
-    <div id="sortieList"></div>
+    <div class="onglets" id="ongletsActions" role="group" aria-label="Affichage des actions évangéliques">
+      <button type="button" data-onglet="liste" aria-pressed="true"><svg class="ico"><use href="#i-evangelisation"/></svg>Actions</button>
+      <button type="button" data-onglet="evolution" aria-pressed="false"><svg class="ico"><use href="#i-courbe"/></svg>Évolution</button>
+    </div>
+    <div id="sortieList" data-volet-action="liste"></div>
+    <div class="grid-prier egal" data-volet-action="evolution" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>Évolution par année</h2>
+          <label class="field petit"><svg class="ico"><use href="#i-filtre"/></svg><select id="actionMesure" autocomplete="off" aria-label="Chiffre affiché dans le graphique"></select></label></div>
+        <div class="chart"><svg id="actionAnSvg" role="img" aria-label="Histogramme par année. Les mêmes chiffres figurent dans le tableau."></svg></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Récapitulatif par année</h2></div>
+        <div id="actionAnTable"></div>
+      </section>
+    </div>
   </section>
 
   <!-- ======================= RETRAITES ======================= -->

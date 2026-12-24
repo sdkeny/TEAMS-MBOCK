@@ -855,12 +855,18 @@ function lignePriere(p, m) {
     }) : null));
 }
 
-/* Onglets de la page Prier : importunité, heures, objectifs. */
-function ouvrirOngletPrier(nom) {
-  $$("[data-volet-prier]").forEach(n => { n.hidden = n.dataset.voletPrier !== nom; });
-  $$("#ongletsPrier button").forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
+/* Onglets d'une page : `barre` porte les boutons, les parties portent l'attribut `attr`. */
+function lierOnglets(barre, attr) {
+  const ouvrir = nom => {
+    $$(`[${attr}]`).forEach(n => { n.hidden = n.getAttribute(attr) !== nom; });
+    $$("button", barre).forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
+  };
+  barre.addEventListener("click", e => { const b = e.target.closest("button"); if (b) ouvrir(b.dataset.onglet); });
+  return ouvrir;
 }
-$("#ongletsPrier").addEventListener("click", e => { const b = e.target.closest("button"); if (b) ouvrirOngletPrier(b.dataset.onglet); });
+const ouvrirOngletPrier = lierOnglets($("#ongletsPrier"), "data-volet-prier");
+const ouvrirOngletActions = lierOnglets($("#ongletsActions"), "data-volet-action");
+$$("[data-goto=evangelisation], [data-action=add-sortie]").forEach(b => b.addEventListener("click", () => ouvrirOngletActions("liste")));
 $$("[data-goto=prier]").forEach(b => b.addEventListener("click", () => ouvrirOngletPrier("sujets")));
 
 function afficherPrier() {
@@ -1144,7 +1150,22 @@ function afficherEvangelisation() {
     ["Restaurations", somme(liste, "restaurations"), ceMois("restaurations")],
     ["Baptêmes", somme(liste, "baptemes"), ceMois("baptemes").replace("aucune", "aucun")]
   ]);
+  afficherActionsAnnees();
   $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
+}
+/* Totaux de chaque année, jusqu'à l'année en cours. */
+const MESURES = [["Actions", "actions"], ["Participants", "participants"], ["Frères et sœurs", "equipe"], ["Conversions", "conversions"], ["Restaurations", "restaurations"], ["Baptêmes", "baptemes"]];
+$("#actionMesure").addEventListener("change", afficherActionsAnnees);
+function afficherActionsAnnees() {
+  const sel = $("#actionMesure"), l = ETAT.sorties.map(x => ({ ...x, actions: 1, annee: Number(jour(x.date_sortie).slice(0, 4)) })).filter(x => x.annee), data = [];
+  options(sel, MESURES);
+  if (l.length) {
+    const annees = l.map(x => x.annee), max = Math.max(new Date().getFullYear(), ...annees);
+    for (let y = Math.max(Math.min(...annees), max - 60); y <= max; y++) { const ici = l.filter(x => x.annee === y); data.push({ annee: y, ...Object.fromEntries(MESURES.map(([, k]) => [k, somme(ici, k)])) }); }
+  }
+  histogramme($("#actionAnSvg"), data.map(d => ({ annee: d.annee, nb: d[sel.value] })), MESURES.find(m => m[1] === sel.value)[0], nombre);
+  $("#actionAnTable").replaceChildren(...(data.length ? data.slice().reverse().map(d => h("section", { class: "bilan" }, h("h3", null, d.annee),
+    d.actions ? h("div", { class: "stats" }, MESURES.map(([nom, k]) => stat(d[k], nom))) : h("p", { class: "muted-line" }, "Aucune action cette année-là."))) : [h("div", { class: "muted-line" }, "Aucune action enregistrée pour l'instant.")]));
 }
 function carteSortie(x) {
   const anciens = ANCIENS_FRUITS.filter(([k]) => entier(x[k]));
