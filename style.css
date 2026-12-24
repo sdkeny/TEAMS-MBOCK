@@ -521,6 +521,8 @@ thead th { color: var(--muted); }
 .imp-cible { margin-top: 9px; max-width: 420px; padding: 0; border: 0; }
 .imp-cible .bar { height: 7px; margin: 0; }
 .imp-cible .obj-sous { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.jeune-obj .imp-cible { margin-top: 7px; }
+.jeune-obj .lien { margin-left: 12px; }
 .imp-objectif { margin-bottom: 18px; padding: 13px 16px; border-radius: var(--r); background: var(--plane); border: 1px solid var(--border); }
 .imp-objectif .bar { background: var(--surface-2); }
 .imp-objectif .imp-cible { max-width: none; }
@@ -587,6 +589,8 @@ thead th { color: var(--muted); }
 .avenir .date-box, .prochaine .date-box { background: var(--brand-fond); }
 .date-box.date-box b { color: var(--ink); }
 .avenir .date-box.date-box *, .prochaine .date-box.date-box * { color: #fff; }
+.date-box.jeune { padding: 13px 0; }
+.date-box.jeune .ico { width: 26px; height: 26px; margin: 0 auto; display: block; color: var(--ink-2); }
 .date-box b { display: block; font-family: var(--titre); font-size: 21px; font-weight: 700; }
 .date-box span { display: block; font-size: 13px; font-weight: 550; color: var(--ink-2); }
 .date-box small { font-size: 12px; color: var(--ink-2); }

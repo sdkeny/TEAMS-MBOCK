@@ -209,11 +209,16 @@ create table if not exists public.jeune_inscrits (
   jeune_id   uuid not null references public.temps_jeune on delete cascade,
   auteur     text not null,
   auteur_id  uuid references auth.users on delete set null,
-  cree_le    timestamptz not null default now(),
-  unique (jeune_id, auteur_id)
+  cree_le    timestamptz not null default now()
 );
+-- Chacun ajoute autant de comptes rendus qu'il veut : ils s'additionnent.
+alter table public.jeune_inscrits drop constraint if exists jeune_inscrits_jeune_id_auteur_id_key;
+create index if not exists idx_jeune_inscrits_jeune on public.jeune_inscrits (jeune_id);
 -- L'administrateur fixe le nombre de jeûnes ; chacun rend compte des siens.
-alter table public.temps_jeune    add column if not exists nombre   integer check (nombre between 1 and 366);
+alter table public.temps_jeune    add column if not exists nombre   integer;
+-- « nombre » : objectif commun, tous participants réunis.
+alter table public.temps_jeune    drop constraint if exists temps_jeune_nombre_check;
+alter table public.temps_jeune    add constraint temps_jeune_nombre_check check (nombre between 1 and 1000000);
 alter table public.jeune_inscrits add column if not exists partiels integer not null default 0 check (partiels between 0 and 366);
 alter table public.jeune_inscrits add column if not exists complets integer not null default 0 check (complets between 0 and 366);
 alter table public.jeune_inscrits add column if not exists etat     text not null default 'À venir' check (etat in ('À venir', 'En cours', 'Effectué'));
@@ -315,7 +320,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 21 $$;
+returns integer language sql stable set search_path = '' as $$ select 22 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;

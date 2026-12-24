@@ -31,8 +31,8 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
 | Créer une assemblée de maison, choisir la sienne | | ✓ | ✓ | ✓ |
-| Rejoindre un jeûne et faire son compte rendu | | ✓ | ✓ | ✓ |
-| Définir, modifier ou supprimer un jeûne | | | ✓ | ✓ |
+| Participer à un jeûne et ajouter ses comptes rendus | | ✓ | ✓ | ✓ |
+| Définir, modifier ou supprimer un jeûne et son objectif | | | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
 | Modifier ou supprimer une action évangélique, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |

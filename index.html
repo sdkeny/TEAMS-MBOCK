@@ -399,10 +399,11 @@
   <!-- ======================= JEÛNE ======================= -->
   <section class="view" data-page="jeune" hidden>
     <div class="view-head">
-      <div class="grow"><h1>Jeûne</h1><p>Rejoignez un jeûne de l'équipe, puis faites votre compte rendu. Chacun participe selon sa santé.</p></div>
+      <div class="grow"><h1>Jeûne</h1><p>Atteignons ensemble l'objectif : jeûnez, puis ajoutez votre compte rendu. Chacun participe selon sa santé.</p></div>
       <button class="btn primary admin-only" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
     </div>
     <dl class="kpis" id="kpiJeune"></dl>
+    <section><h2 class="titre-liste">En cours</h2><div id="jeuneAvenir"></div></section>
     <section class="panel" id="diagJeune" hidden>
       <div class="panel-head"><h2>Jeûnes partiels et complets</h2>
         <label class="field petit"><svg class="ico"><use href="#i-filtre"/></svg><select id="diagEtat" aria-label="Comptes rendus affichés"></select></label></div>
@@ -411,8 +412,7 @@
       <ul class="dj" id="diagBarres"></ul>
       <details class="chiffres"><summary>Voir les chiffres</summary><div id="diagTable"></div></details>
     </section>
-    <section><h2 class="titre-liste">En cours et à venir</h2><div id="jeuneAvenir"></div></section>
-    <section id="jeunesPasses" hidden><h2 class="titre-liste">Passés</h2><div id="jeunePasse"></div></section>
+    <section id="jeunesPasses" hidden><h2 class="titre-liste">Terminés</h2><div id="jeunePasse"></div></section>
   </section>
 
   <!-- ======================= ÉVANGÉLISATION ======================= -->
@@ -618,10 +618,10 @@
   <form id="jeuneForm">
     <div class="form-grid">
       <label class="inp full"><span>Titre</span><input name="titre" required maxlength="120" autocomplete="off" placeholder="ex. Jeûne de rentrée"></label>
-      <label class="inp"><span>Date de début</span><input name="debut" type="date" required></label>
-      <label class="inp"><span>Date de fin</span><input name="fin" type="date" required></label>
-      <label class="inp full"><span>Nombre de jeûnes</span><input name="nombre" type="number" min="1" max="366" step="1" inputmode="numeric" required placeholder="ex. 21"></label>
-      <label class="inp full"><span>Sujets de prière (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
+      <label class="inp full"><span>Type de jeûne</span><select name="type">
+        <option value="">Partiel ou complet, au choix de chacun</option><option value="Partiel">Partiel</option><option value="Complet">Complet</option></select></label>
+      <label class="inp full"><span>Objet du jeûne : pourquoi jeûnons-nous ?</span><textarea name="note" maxlength="4000" placeholder="ex. Pour la croisade et les nouveaux convertis"></textarea></label>
+      <label class="inp full"><span>Objectif : nombre de jeûnes à atteindre, tous ensemble</span><input name="nombre" type="number" min="1" max="1000000" step="1" inputmode="numeric" required placeholder="ex. 300"></label>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
@@ -733,23 +733,26 @@
 
 <!-- ======================= Compte rendu de jeûne ======================= -->
 <div class="modal" id="mRapport" role="dialog" aria-modal="true" aria-labelledby="mRapportT" hidden>
-  <h2 id="mRapportT">Rejoindre le jeûne</h2>
+  <h2 id="mRapportT">Mon compte rendu</h2>
+  <p class="imp-sujet" id="rapportJeune"></p>
+  <p class="panel-sub" id="rapportObjet"></p>
+  <div class="imp-objectif" id="rapportObjectif"></div>
   <form id="rapportForm">
     <div class="form-grid">
-      <p class="full"><b id="rapportJeune"></b></p>
+      <label class="inp"><span>Jeûnes partiels</span><input name="partiels" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
+      <label class="inp"><span>Jeûnes complets</span><input name="complets" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
       <label class="inp full"><span>Où en êtes-vous ?</span><select name="etat">
-        <option value="À venir">À venir</option><option value="En cours">En cours</option><option value="Effectué">Déjà effectué</option></select></label>
-      <label class="inp"><span>Combien de jeûnes partiels ?</span><input name="partiels" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
-      <label class="inp"><span>Combien de jeûnes complets ?</span><input name="complets" type="number" min="0" max="366" step="1" inputmode="numeric" placeholder="0"></label>
-      <p class="consigne full">Toute l'équipe verra votre compte rendu. Vous pourrez le modifier à tout moment.</p>
+        <option value="Effectué">Déjà effectué</option><option value="En cours">En cours</option><option value="À venir">À venir : je participerai</option></select></label>
+      <p class="consigne full" id="rapportAide"></p>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
-      <button class="btn ghost danger" type="button" id="rapportQuitter">Quitter le jeûne</button>
       <button class="btn ghost" type="button" data-close>Annuler</button>
-      <button class="btn primary" type="submit">Enregistrer</button>
+      <button class="btn primary" type="submit">Ajouter</button>
     </div>
   </form>
+  <p class="imp-total" id="rapportTotal"></p>
+  <ul class="journal imp-liste" id="rapportListe"></ul>
 </div>
 
 <!-- ======================= Sortie ======================= -->

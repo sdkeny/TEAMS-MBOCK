@@ -318,7 +318,7 @@ function exporterFiche(m) {
   const { id, ajoute_par_id, ...fiche } = m;
   telecharger(`fiche-${norm(nomComplet(m)).replace(/[^a-z0-9]+/g, "-")}.json`, JSON.stringify({ fiche, assemblee_de_maison: nomAssemblee(assemblee(m.assemblee_id)),
     villes_precedentes: passagesDe(m.id).map(p => ({ ville: p.ville, annee_debut: p.annee_debut, fin_le: p.fin_le })),
-    jeunes: m.compte_id ? ETAT.jeune_inscrits.filter(x => x.auteur_id === m.compte_id).map(x => [x, ETAT.temps_jeune.find(j => j.id === x.jeune_id)]).filter(x => x[1]).map(([x, j]) => ({ titre: j.titre, date_debut: j.date_debut, etat: x.etat, partiels: x.partiels, complets: x.complets })) : [],
+    jeunes: m.compte_id ? ETAT.jeune_inscrits.filter(x => x.auteur_id === m.compte_id).map(x => [x, ETAT.temps_jeune.find(j => j.id === x.jeune_id)]).filter(x => x[1]).map(([x, j]) => ({ titre: j.titre, compte_rendu_le: x.cree_le, etat: x.etat, partiels: x.partiels, complets: x.complets })) : [],
     commentaires: commentairesDe(m.id).map(c => ({ date: c.cree_le, auteur: c.auteur, texte: c.texte })),
     prieres: prieresDe(m.id).map(p => ({ confie_le: p.confie_le, texte: p.texte, exauce_le: p.exauce_le, importunite: importunite(p.id), importunite_minutes: tempsImportunite(p.id), importunite_objectif: p.importunite_cible || null })) }, null, 2), "application/json");
 }
@@ -356,7 +356,7 @@ function annoncer(table, n) {
     prieres: () => toast("Nouveau sujet de prière", m ? [" pour ", b(nomComplet(m))] : "", "."),
     commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
     assemblees: () => toast(b(n.ajoute_par), " a créé l'assemblée de maison ", b(n.nom), `, ${n.ville}.`),
-    temps_jeune: () => toast(b(n.ajoute_par), " a défini un jeûne : ", b(n.titre), `, le ${fmtCourt(n.date_debut)}.`),
+    temps_jeune: () => toast(b(n.ajoute_par), " a défini un jeûne : ", b(n.titre), "."),
     sorties: () => toast(b(n.ajoute_par), " a enregistré une action évangélique, ", b(endroitAction(n)), "."),
     retraites: () => toast(b(n.ajoute_par), " a ajouté la retraite ", b(n.titre), "."),
     reunions: () => toast(b(n.ajoute_par), ...(etatReunion(n) === "encours" ? [" a démarré la réunion ", b(n.titre), "."] : [" a prévu la réunion ", b(n.titre), `, le ${fmtCourt(n.debut_le)} à ${fmtHeure(n.debut_le)}.`])),

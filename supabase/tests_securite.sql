@@ -180,7 +180,9 @@ begin
   -- Jeûne : chacun participe pour lui-même.
   perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');
   if not exists (select 1 from public.jeune_inscrits where jeune_id = jeune and auteur_id = bob and auteur = 'Bob Test') then raise exception 'ÉCHEC : inscription au jeûne au nom d''un autre'; end if;
-  perform pg_temp.essai('participer deux fois', bob, format('insert into public.jeune_inscrits (jeune_id, auteur) values (%L, ''x'')', jeune), 'refus');
+  perform pg_temp.essai('deuxième compte rendu', bob, format('insert into public.jeune_inscrits (jeune_id, auteur) values (%L, ''x'')', jeune), 'ok');
+  perform pg_temp.essai('objectif trop petit', adm, format('update public.temps_jeune set nombre = 0 where id = %L', jeune), 'refus');
+  perform pg_temp.essai('compte en attente rend compte', att, format('insert into public.jeune_inscrits (jeune_id, auteur, partiels) values (%L, ''x'', 1)', jeune), 'refus');
   perform pg_temp.essai('rendre compte', bob, format('update public.jeune_inscrits set etat = ''En cours'', partiels = 2, complets = 1 where auteur_id = %L', bob), 'ok');
   perform pg_temp.essai('état inconnu', bob, format('update public.jeune_inscrits set etat = ''x'' where auteur_id = %L', bob), 'refus');
   perform pg_temp.essai('modifier le compte rendu d''un autre', bob, format('update public.jeune_inscrits set complets = 9 where auteur_id = %L', ali), 'rien');
