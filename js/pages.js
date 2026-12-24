@@ -39,7 +39,7 @@ function afficherAccueil() {
   kpis("#kpiAccueil", [
     ["Personnes suivies", membres.length, pluriel(st.get("Jeune converti") || 0, "jeune converti", "jeunes convertis")],
     ["Villes actives", new Set(membres.map(m => m.ville)).size, `dans ${pluriel(new Set(membres.map(m => paysDe(m.ville))).size, "pays", "pays")}`],
-    ["Sorties", sorties.length, `${nombre(somme(sorties, "contacts"))} personnes rencontrées`],
+    ["Actions évangéliques", sorties.length, pluriel(somme(sorties, "conversions"), "conversion")],
     ["Sujets de prière", enCours.length, `${pluriel(prieres.length - enCours.length, "sujet exaucé", "sujets exaucés")}`]
   ]);
 
@@ -65,8 +65,8 @@ function afficherAccueil() {
   ].sort((a, b) => dateObj(a[0]) - dateObj(b[0])).slice(0, 3);
   remplir("#accAgenda", [
     ...prochaines.map(p => evenement(...p, true)),
-    ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, `Sortie à ${x.ville}`, `${pluriel(entier(x.contacts), "rencontre")} · ${pluriel(entier(x.decisions), "décision")}`))
-  ], "Rien de prévu, et aucune sortie enregistrée.");
+    ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, x.en_ligne ? "Action en ligne" : `Action à ${x.ville}`, resumeAction(x)))
+  ], "Rien de prévu, et aucune action enregistrée.");
 
   /* Photos choisies dans config.js, sinon les plus récentes des retraites. */
   const photos = (CONFIG.photos.length ? CONFIG.photos : ETAT.retraites.slice().sort(recent("date_debut"))
@@ -472,7 +472,8 @@ function afficherParAnnee() {
   $("#yearTable").replaceChildren(tableau(["Année", "Nouvelles personnes"], data.map(d => [d.annee, d.nb])));
   histogramme($("#yearSvg"), data, "Nouvelles personnes");
 }
-function histogramme(svg, data, nom) {
+/* `ecrireValeur` met la valeur au-dessus de chaque barre, tant qu'il y a la place. */
+function histogramme(svg, data, nom, ecrireValeur = null) {
   if (!data.length) return grapheVide(svg, "Pas encore de données datées.");
   const bande = (GR.W - GR.L - GR.R) / data.length, bw = Math.min(46, bande * .62), cx = i => GR.L + bande * (i + .5);
   const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.nb)), cx, data.map(d => d.annee)), base = y(0);
@@ -480,7 +481,8 @@ function histogramme(svg, data, nom) {
     if (!d.nb) return;
     const bx = cx(i) - bw / 2, haut = y(d.nb), r = Math.min(3, bw / 2, base - haut);
     svg.append(avecTip(s("path", { class: "ch-bar", d: `M${bx} ${base} V${haut + r} Q${bx} ${haut} ${bx + r} ${haut} H${bx + bw - r} Q${bx + bw} ${haut} ${bx + bw} ${haut + r} V${base} Z` }),
-      String(d.annee), [[nom, nombre(d.nb)]]));
+      String(d.annee), [[nom, ecrireValeur ? ecrireValeur(d.nb) : nombre(d.nb)]]));
+    if (ecrireValeur && data.length <= 7) svg.append(s("text", { class: "ch-val", x: cx(i), y: haut - 4, "text-anchor": "middle" }, ecrireValeur(d.nb)));
   });
 }
 
@@ -853,6 +855,14 @@ function lignePriere(p, m) {
     }) : null));
 }
 
+/* Onglets de la page Prier : importunité, heures, objectifs. */
+function ouvrirOngletPrier(nom) {
+  $$("[data-volet-prier]").forEach(n => { n.hidden = n.dataset.voletPrier !== nom; });
+  $$("#ongletsPrier button").forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
+}
+$("#ongletsPrier").addEventListener("click", e => { const b = e.target.closest("button"); if (b) ouvrirOngletPrier(b.dataset.onglet); });
+$$("[data-goto=prier]").forEach(b => b.addEventListener("click", () => ouvrirOngletPrier("sujets")));
+
 function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
   const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures;
@@ -870,7 +880,12 @@ function afficherPrier() {
   const objs = ETAT.objectifs.slice().sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || "")), parObj = new Map();
   heures.forEach(x => parObj.set(x.objectif_id || "", (parObj.get(x.objectif_id || "") || 0) + heuresPriees(x)));
   options($("#heureObjectif"), [["Sans objectif", ""], ...objs.map(o => [o.nom, o.id])]);
-  $("#objList").replaceChildren(...(objs.length ? objs.map(o => carteObjectif(o, parObj.get(o.id) || 0)) : [h("div", { class: "muted-line" }, "Aucun objectif pour l'instant.")]));
+  options($("#objChoix"), [["Tous les objectifs", ""], ...objs.map(o => [o.nom, o.id])]);
+  $("#champObjChoix").hidden = !objs.length;
+  const choisi = objs.find(o => o.id === $("#objChoix").value);
+  $("#objList").replaceChildren(...(choisi ? [carteObjectif(choisi, parObj.get(choisi.id) || 0), h("button", { class: "lien", type: "button", onclick: () => choisirObjectif("") }, "Voir tous les objectifs")] : [ objs.length ? recapObjectifs(objs, parObj) : h("div", { class: "muted-line" }, "Aucun objectif pour l'instant.")]));
+
+  afficherHeuresAnnees();
 
   const derniers = heures.slice().sort((a, b) => recent("date_priere")(a, b) || recent("cree_le")(a, b)).slice(0, 12);
   $("#heureJournal").replaceChildren(...(derniers.length ? derniers.map(x => h("li", null,
@@ -882,6 +897,45 @@ function afficherPrier() {
   $("#btnResetHeures").hidden = !suisAdmin() || !heures.length;
 }
 
+/* Heures priées par objectif, les plus priés d'abord ; un clic ouvre l'objectif. */
+let tousObjectifs = false;
+const COURT = 6;
+function recapObjectifs(objs, parObj) {
+  const prie = o => parObj.get(o.id) || 0, sans = parObj.get("") || 0, total = [...parObj.values()].reduce((a, b) => a + b, 0);
+  const tries = objs.slice().sort((a, b) => prie(b) - prie(a) || alpha(a.nom, b.nom));
+  const ligne = o => {
+    const heures = prie(o), cible = Number(o.cible) || 0, pct = cible ? Math.min(100, heures / cible * 100) : 0;
+    return h("li", { class: cible && heures >= cible ? "obj reached" : "obj" }, h("button", { type: "button", onclick: () => choisirObjectif(o.id) },
+      h("span", { class: "nom" }, o.nom), h("span", { class: "val" }, h("b", null, fmtH(heures)), cible ? ` / ${fmtH(cible)} h` : " h"),
+      cible ? h("span", { class: "bar" }, h("i", { style: `width:${pct}%` })) : null, cible ? h("span", { class: "pct" }, `${Math.floor(pct)} %`) : null));
+  };
+  return h("div", { class: "recap" },
+    h("p", { class: "recap-total" }, h("b", null, `${fmtH(total)} h`), ` priées, ${pluriel(objs.length, "objectif")}`),
+    h("ul", null, (tousObjectifs ? tries : tries.slice(0, COURT)).map(ligne)),
+    objs.length > COURT ? bouton(tousObjectifs ? "Voir moins" : `Voir les ${objs.length} objectifs`, "sm", () => { tousObjectifs = !tousObjectifs; afficherPrier(); }) : null,
+    sans ? h("p", { class: "consigne" }, `Dont ${fmtH(sans)} h sans objectif.`) : null);
+}
+function choisirObjectif(id) { $("#objChoix").value = id; afficherPrier(); $("#objChoix").focus({ preventScroll: true }); }
+$("#objChoix").addEventListener("change", afficherPrier);
+function voirFormObjectif(oui) {
+  $("#objForm").hidden = !oui;
+  $("#btnObjectif").setAttribute("aria-expanded", oui);
+  if (oui) $("#objForm").nom.focus();
+}
+$("#btnObjectif").addEventListener("click", () => voirFormObjectif($("#objForm").hidden));
+/* Heures priées, année par année, jusqu'à l'année en cours. */
+function afficherHeuresAnnees() {
+  const l = ETAT.priere_heures.map(x => ({ annee: Number(jour(x.date_priere).slice(0, 4)), h: heuresPriees(x) })).filter(x => x.annee), data = [];
+  $("#heuresAnnees").hidden = !l.length;
+  if (!l.length) return;
+  const annees = l.map(x => x.annee), max = Math.max(new Date().getFullYear(), ...annees);
+  for (let y = Math.max(Math.min(...annees), max - 60); y <= max; y++) {
+    const ici = l.filter(x => x.annee === y);
+    data.push({ annee: y, nb: Math.round(ici.reduce((t, x) => t + x.h, 0) * 100) / 100, temps: ici.length });
+  }
+  histogramme($("#heuresAnSvg"), data, "Heures priées", v => `${fmtH(v)} h`);
+  $("#heuresAnTable").replaceChildren(tableau(["Année", "Heures priées", "Temps de prière"], data.slice().reverse().map(d => [d.annee, d.nb, d.temps])));
+}
 function carteObjectif(o, heures) {
   const cible = Number(o.cible) || 0, pct = cible ? Math.min(100, heures / cible * 100) : 0, atteint = cible > 0 && heures >= cible;
   return h("div", { class: "obj" + (atteint ? " reached" : "") },
@@ -911,10 +965,15 @@ $("#prForm").addEventListener("submit", async e => {
 $("#objForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, nom = f.nom.value.trim(), cible = parseFloat(f.cible.value);
-  if (nom && await ecrire(e.submitter, () => sb.from("objectifs").insert({ nom, cible: cible > 0 ? cible : null, cree_par: moi.nom, cree_par_id: moi.id }), ["objectifs"], f.nextElementSibling)) f.reset();
+  const res = nom && await ecrire(e.submitter, () => sb.from("objectifs").insert({ nom, cible: cible > 0 ? cible : null, cree_par: moi.nom, cree_par_id: moi.id }).select().single(), ["objectifs"], f.nextElementSibling);
+  if (!res) return;
+  f.reset();
+  voirFormObjectif(false);
+  choisirObjectif(res.data.id);
+  toast("Objectif créé.");
 });
 
-$("#voirJournal").addEventListener("change", e => { $("#heureJournal").hidden = !e.target.checked; });
+$("#voirJournal").addEventListener("change", e => { $("#blocJournal").hidden = !e.target.checked; });
 const fHeure = $("#heureForm");
 fHeure.addEventListener("input", () => {
   const c = fHeure.debut.value && fHeure.fin.value ? creneau(fHeure.date.value || aujourdhui(), fHeure.debut.value, fHeure.fin.value) : null;
@@ -1068,51 +1127,73 @@ $("#rapportQuitter").addEventListener("click", async e => {
 const stat = (val, lab) => h("div", { class: "stat" }, h("b", null, nombre(val)), h("span", null, lab));
 const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString("fr-FR", { month: "short" }) : ""), h("small", null, d ? d.getFullYear() : "")); };
 
+const endroitAction = x => x.en_ligne ? "En ligne" : x.ville;
+/* Les fruits d'une action. Les anciennes sorties gardent leurs rencontres et leurs décisions. */
+const FRUITS = [["participants", "participant"], ["equipe", "frères et sœurs", "frères et sœurs"], ["restaurations", "restauration"], ["conversions", "conversion"], ["baptemes", "baptême"]];
+const ANCIENS_FRUITS = [["contacts", "rencontre"], ["decisions", "décision"]];
+const resumeAction = x => [...FRUITS, ...ANCIENS_FRUITS].filter(([k]) => entier(x[k])).slice(0, 3).map(([k, un, pl]) => pluriel(entier(x[k]), un, pl)).join(" · ") || "aucun chiffre indiqué";
+
 function afficherEvangelisation() {
   const liste = ETAT.sorties.slice().sort((a, b) => recent("date_sortie")(a, b) || recent("cree_le")(a, b)), nb = liste.length;
-  const contacts = somme(liste, "contacts"), mois = liste.filter(x => jour(x.date_sortie).slice(0, 7) === moisCourant());
+  const mois = liste.filter(x => jour(x.date_sortie).slice(0, 7) === moisCourant()), enLigne = liste.filter(x => x.en_ligne).length, nbVilles = new Set(liste.filter(x => !x.en_ligne).map(x => x.ville)).size;
+  const ceMois = k => { const n = somme(mois, k); return n ? `dont ${nombre(n)} ce mois-ci` : "aucune ce mois-ci"; };
   kpis("#kpiSorties", [
-    ["Sorties", nb, nb ? `dans ${pluriel(new Set(liste.map(x => x.ville)).size, "ville")}` : "aucune enregistrée"],
-    ["Personnes rencontrées", contacts, nb ? `${(contacts / nb).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} par sortie en moyenne` : "—"],
-    ["Décisions", somme(liste, "decisions"), "depuis la première sortie"],
-    ["Sorties ce mois-ci", mois.length, pluriel(somme(mois, "contacts"), "personne rencontrée", "personnes rencontrées")]
+    ["Actions", nb, nb ? [nbVilles ? `dans ${pluriel(nbVilles, "ville")}` : "", enLigne ? `${nombre(enLigne)} en ligne` : ""].filter(Boolean).join(" · ") : "aucune enregistrée"],
+    ["Participants", somme(liste, "participants"), `${nombre(somme(liste, "equipe"))} frères et sœurs`],
+    ["Conversions", somme(liste, "conversions"), ceMois("conversions")],
+    ["Restaurations", somme(liste, "restaurations"), ceMois("restaurations")],
+    ["Baptêmes", somme(liste, "baptemes"), ceMois("baptemes").replace("aucune", "aucun")]
   ]);
-  $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune sortie enregistrée pour l'instant.", btnAjouter("Nouvelle sortie", "add-sortie"))]));
+  $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
 }
 function carteSortie(x) {
-  return h("article", { class: "sortie" }, boiteDate(x.date_sortie),
-    h("div", { class: "main" }, h("h3", null, x.ville), h("div", { class: "lieu" }, [x.lieu, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
-    h("div", { class: "stats" }, stat(x.equipe, "équipe"), stat(x.contacts, "rencontres"), stat(x.decisions, "décisions")),
-    peutCorriger(x.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette sortie", () => ouvrirSortie(x)), btnIcone("supprimer", "Supprimer cette sortie", async () => {
-      if (await confirmer("Supprimer cette sortie ?", `${x.ville}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
+  const anciens = ANCIENS_FRUITS.filter(([k]) => entier(x[k]));
+  return h("article", { class: "sortie action" }, boiteDate(x.date_sortie),
+    h("div", { class: "main" }, h("h3", null, endroitAction(x)), h("div", { class: "lieu" }, [x.lieu, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
+    peutCorriger(x.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette action", () => ouvrirSortie(x)), btnIcone("supprimer", "Supprimer cette action", async () => {
+      if (await confirmer("Supprimer cette action ?", `${endroitAction(x)}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
     })) : null,
+    h("div", { class: "stats" }, [...FRUITS, ...anciens].map(([k, un, pl]) => { const n = entier(x[k]); return stat(n, n > 1 ? pl || un + "s" : un); })),
     x.note ? h("p", { class: "note-txt" }, x.note) : null);
 }
 let sortieEditee = null;
+/* En ligne : pas de ville, et le lieu devient la plateforme. */
+function majEndroit() {
+  const f = $("#sortieForm"), ligne = f.endroit.value === "ligne";
+  $("#actionVille").hidden = ligne;
+  f.ville.required = !ligne;
+  if (ligne) $(".ville-pays", f).hidden = true; else majPaysVille(f);
+  $("#actionLieu").classList.toggle("full", ligne);
+  $("#actionLieu span").textContent = ligne ? "Plateforme (facultatif)" : "Lieu (facultatif)";
+  f.lieu.placeholder = ligne ? "Zoom, WhatsApp, Facebook…" : "Quartier, place, campus…";
+}
+$$("[name=endroit]", $("#sortieForm")).forEach(r => r.addEventListener("change", majEndroit));
 function ouvrirSortie(x) {
   const f = $("#sortieForm");
   f.reset();
   sortieEditee = x?.id || null;
-  $("#mSortieT").textContent = x ? "Modifier la sortie" : "Nouvelle sortie";
+  $("#mSortieT").textContent = x ? "Modifier l'action" : "Nouvelle action";
   remplirVilles(f, x?.ville);
+  f.endroit.value = x?.en_ligne ? "ligne" : "ville";
+  majEndroit();
   f.date.value = x ? jour(x.date_sortie) : aujourdhui();
-  if (x) ["lieu", "equipe", "contacts", "decisions", "note"].forEach(k => { f[k].value = x[k] || ""; });
+  if (x) ["lieu", "note", ...FRUITS.map(k => k[0])].forEach(k => { f[k].value = x[k] || ""; });
   $(".err", f).textContent = "";
   ouvrirModal("mSortie");
 }
 $("#sortieForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const f = e.target, err = $(".err", f), g = k => f[k].value.trim();
+  const f = e.target, err = $(".err", f), g = k => f[k].value.trim(), en_ligne = f.endroit.value === "ligne";
   e.submitter.disabled = true;
-  const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
+  const choix = en_ligne ? { ville: "" } : await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
   e.submitter.disabled = false;
   if (choix.erreur) { err.textContent = choix.erreur; return; }
-  const ligne = { date_sortie: g("date"), ville: choix.ville, lieu: g("lieu"), equipe: entier(g("equipe")), contacts: entier(g("contacts")), decisions: entier(g("decisions")), note: g("note") };
+  const ligne = { date_sortie: g("date"), en_ligne, ville: choix.ville, lieu: g("lieu"), note: g("note"), ...Object.fromEntries(FRUITS.map(([k]) => [k, entier(g(k))])) };
   if (!await ecrire(e.submitter, () => sortieEditee ? sb.from("sorties").update(ligne).eq("id", sortieEditee)
     : sb.from("sorties").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["villes", "sorties"], err)) return;
   f.reset();
   fermerTout();
-  toast(sortieEditee ? "Sortie mise à jour." : "Sortie enregistrée.");
+  toast(sortieEditee ? "Action mise à jour." : "Action enregistrée.");
 });
 
 /* ======================= Retraites ======================= */

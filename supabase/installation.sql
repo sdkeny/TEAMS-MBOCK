@@ -148,6 +148,16 @@ create table if not exists public.sorties (
   cree_le        timestamptz not null default now()
 );
 
+-- Actions évangéliques (version 18) : en ville ou en ligne, avec leurs fruits.
+-- « equipe » compte les frères et sœurs ; contacts et decisions restent pour les anciennes sorties.
+alter table public.sorties add column if not exists en_ligne      boolean not null default false;
+alter table public.sorties add column if not exists participants  integer not null default 0 check (participants  between 0 and 1000000);
+alter table public.sorties add column if not exists restaurations integer not null default 0 check (restaurations between 0 and 1000000);
+alter table public.sorties add column if not exists conversions   integer not null default 0 check (conversions   between 0 and 1000000);
+alter table public.sorties add column if not exists baptemes      integer not null default 0 check (baptemes      between 0 and 1000000);
+alter table public.sorties drop constraint if exists sorties_endroit;
+alter table public.sorties add constraint sorties_endroit check (en_ligne or trim(ville) <> '') not valid;
+
 -- Retraites d'équipe.
 create table if not exists public.retraites (
   id             uuid primary key default gen_random_uuid(),
@@ -286,7 +296,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 17 $$;
+returns integer language sql stable set search_path = '' as $$ select 18 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;

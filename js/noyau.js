@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 17;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 18;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
@@ -28,7 +28,7 @@ const STATUTS = [
   { nom: "Rétrograde",     couleur: "var(--st-retrograde)" }
 ];
 const PARTI = "A quitté l'équipe";     // ce n'est pas un statut : la fiche porte une date de départ
-const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Évangélisation", retraites: "Retraites", reunions: "Réunions" };
+const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Actions évangéliques", retraites: "Retraites", reunions: "Réunions" };
 const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits", "assemblees", "importunites"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
@@ -386,7 +386,12 @@ const informer = (titre, texte) => demander({ titre, texte, oui: "Fermer", info:
 /* Remplit une liste déroulante, sans la toucher si rien n'a changé. */
 function options(sel, liste, valeur) {
   const sig = JSON.stringify(liste);
-  if (sel._sig !== sig) { sel._sig = sig; sel.replaceChildren(...liste.map(([t, v]) => new Option(t, v))); }
+  if (sel._sig !== sig) {
+    const avant = sel.value;
+    sel._sig = sig;
+    sel.replaceChildren(...liste.map(([t, v]) => new Option(t, v)));
+    if (liste.some(([, v]) => v === avant)) sel.value = avant;      // la liste a changé, pas le choix
+  }
   if (valeur !== undefined && sel.value !== valeur) sel.value = valeur;
 }
 

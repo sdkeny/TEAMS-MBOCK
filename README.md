@@ -1,6 +1,6 @@
 # TEAMS MBOCK
 
-Espace de suivi de l'équipe Mbock : effectifs, prière, jeûne, sorties d'évangélisation,
+Espace de suivi de l'équipe Mbock : effectifs, prière, jeûne, actions évangéliques,
 retraites et réunions visio. Site statique (sans serveur) relié à une base Supabase.
 
 Installation et mise à jour : **[INSTALLATION.md](INSTALLATION.md)**.
@@ -34,7 +34,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Rejoindre un jeûne et faire son compte rendu | | ✓ | ✓ | ✓ |
 | Définir, modifier ou supprimer un jeûne | | | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
-| Modifier ou supprimer une sortie, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
+| Modifier ou supprimer une action évangélique, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Indiquer son importunité (nombre de fois prié) sur un sujet | | ✓ | ✓ | ✓ |
 | Saisir les heures (durée × participants) et les objectifs de prière | | | ✓ | ✓ |

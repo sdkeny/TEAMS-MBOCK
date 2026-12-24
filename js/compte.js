@@ -356,7 +356,7 @@ function annoncer(table, n) {
     commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
     assemblees: () => toast(b(n.ajoute_par), " a créé l'assemblée de maison ", b(n.nom), `, ${n.ville}.`),
     temps_jeune: () => toast(b(n.ajoute_par), " a défini un jeûne : ", b(n.titre), `, le ${fmtCourt(n.date_debut)}.`),
-    sorties: () => toast(b(n.ajoute_par), " a enregistré une sortie, ", b(n.ville), "."),
+    sorties: () => toast(b(n.ajoute_par), " a enregistré une action évangélique, ", b(endroitAction(n)), "."),
     retraites: () => toast(b(n.ajoute_par), " a ajouté la retraite ", b(n.titre), "."),
     reunions: () => toast(b(n.ajoute_par), ...(etatReunion(n) === "encours" ? [" a démarré la réunion ", b(n.titre), "."] : [" a prévu la réunion ", b(n.titre), `, le ${fmtCourt(n.debut_le)} à ${fmtHeure(n.debut_le)}.`])),
     profils: () => { if (suisAdmin() && n.valide === false) { toast(b(n.nom), " demande un accès."); chargerComptes(); } }

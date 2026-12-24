@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/ https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/; style-src 'self'; font-src 'self'; img-src 'self' blob: data: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co https://*.livekit.cloud wss://*.livekit.cloud; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>TEAMS MBOCK — Suivi de l'équipe</title>
-<meta name="description" content="Espace de suivi de l'équipe Mbock : membres, prière, sorties d'évangélisation et retraites. Accès réservé à l'équipe.">
+<meta name="description" content="Espace de suivi de l'équipe Mbock : membres, prière, actions évangéliques et retraites. Accès réservé à l'équipe.">
 <meta name="theme-color" content="#0d3038">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -165,7 +165,7 @@
       <button class="navlink" type="button" data-view="effectifs"><svg class="ico"><use href="#i-effectifs"/></svg><span>Effectifs</span></button>
       <button class="navlink" type="button" data-view="prier"><svg class="ico"><use href="#i-prier"/></svg><span>Prier</span></button>
       <button class="navlink" type="button" data-view="jeune"><svg class="ico"><use href="#i-jeune"/></svg><span>Jeûne</span></button>
-      <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Évangélisation</span></button>
+      <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Actions<span class="nav-long"> évangéliques</span></span></button>
       <button class="navlink" type="button" data-view="retraites"><svg class="ico"><use href="#i-retraites"/></svg><span>Retraites</span></button>
       <button class="navlink" type="button" data-view="reunions"><svg class="ico"><use href="#i-reunions"/></svg><span>Réunions</span></button>
     </nav>
@@ -196,7 +196,7 @@
         <p class="hero-sub">Une équipe, plusieurs villes, une mission : évangéliser, accompagner chaque personne rencontrée et prier les uns pour les autres.</p>
         <div class="hero-cta">
           <button class="btn hero-primary" type="button" data-action="add-membre"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle fiche</button>
-          <button class="btn on-hero" type="button" data-action="add-sortie">Nouvelle sortie</button>
+          <button class="btn on-hero" type="button" data-action="add-sortie">Nouvelle action</button>
         </div>
       </div>
       <svg class="hero-carte" id="heroCarte" aria-hidden="true"></svg>
@@ -207,7 +207,7 @@
       <section class="panel"><div class="panel-head"><h2>Rétrogrades</h2><button class="lien" type="button" id="voirRelances">Tout voir</button></div><div id="accRelances"></div></section>
       <section class="panel"><div class="panel-head"><h2>Derniers arrivés</h2><button class="lien" type="button" id="voirFiches">Toutes les fiches</button></div><div id="accArrivees"></div></section>
       <section class="panel"><div class="panel-head"><h2>Prions pour</h2><button class="lien" type="button" data-goto="prier">Tous les sujets</button></div><div id="accPrieres"></div></section>
-      <section class="panel"><div class="panel-head"><h2>Agenda de l'équipe</h2><button class="lien" type="button" data-goto="evangelisation">Toutes les sorties</button></div><div id="accAgenda"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Agenda de l'équipe</h2><button class="lien" type="button" data-goto="evangelisation">Toutes les actions</button></div><div id="accAgenda"></div></section>
     </div>
 
     <section class="present">
@@ -328,57 +328,71 @@
     </div>
     <dl class="kpis" id="kpiPrier"></dl>
 
-    <div class="grid-prier">
-      <div>
-        <section class="panel">
-          <div class="panel-head"><h2>Importunité</h2></div>
-          <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois vous avez prié pour chacun.</p>
-          <form class="line-form" id="prForm">
-            <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
-            <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
-            <button class="btn primary" type="submit">Ajouter</button>
-          </form>
-          <div class="err" role="alert"></div>
-          <div id="prayList"></div>
-        </section>
-        <section class="panel">
-          <div class="panel-head"><h2>Sujets exaucés</h2></div>
-          <div id="prayDone"></div>
-        </section>
-      </div>
-
-      <div>
-        <section class="panel">
-          <div class="panel-head"><h2>Objectifs d'heures de prière</h2></div>
-          <div class="obj-list" id="objList"></div>
-          <form class="line-form admin-only" id="objForm">
-            <input name="nom" type="text" maxlength="80" placeholder="Nouvel objectif (ex. Veillée de Noël)" autocomplete="off" required aria-label="Nom de l'objectif">
-            <input name="cible" type="number" min="0" step="1" inputmode="numeric" placeholder="Heures visées" aria-label="Heures visées">
-            <button class="btn" type="submit">Créer</button>
-          </form>
-          <div class="err" role="alert"></div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-head"><h2>Heures de prière</h2></div>
-          <p class="panel-sub">Total prié = durée × nombre de participants.</p>
-          <form class="heure-form admin-only" id="heureForm">
-            <label class="inp"><span>Date</span><input name="date" type="date" required></label>
-            <label class="inp"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
-            <label class="inp"><span>Début</span><input name="debut" type="time"></label>
-            <label class="inp"><span>Fin</span><input name="fin" type="time"></label>
-            <label class="inp"><span>ou durée en heures</span><input name="nb" type="number" min="0" max="500" step="0.25" inputmode="decimal"></label>
-            <label class="inp"><span>Objectif</span><select name="objectif" id="heureObjectif"></select></label>
-            <button class="btn primary" type="submit">Ajouter</button>
-          </form>
-          <div class="live-calc" id="heureLive" role="status"></div>
-          <div class="err" role="alert"></div>
-          <label class="coche"><input type="checkbox" id="voirJournal" autocomplete="off" aria-controls="heureJournal"> Afficher le détail des temps de prière</label>
-          <ul class="journal" id="heureJournal" hidden></ul>
-          <button class="btn sm ghost danger admin-only" type="button" id="btnResetHeures">Remettre toutes les heures à zéro</button>
-        </section>
-      </div>
+    <div class="onglets" id="ongletsPrier" role="group" aria-label="Affichage de la prière">
+      <button type="button" data-onglet="sujets" aria-pressed="true"><svg class="ico"><use href="#i-prier"/></svg>Importunité</button>
+      <button type="button" data-onglet="heures" aria-pressed="false"><svg class="ico"><use href="#i-courbe"/></svg>Heures</button>
+      <button type="button" data-onglet="objectifs" aria-pressed="false"><svg class="ico"><use href="#i-valider"/></svg>Objectifs</button>
     </div>
+
+    <div class="grid-prier" data-volet-prier="sujets">
+      <section class="panel">
+        <div class="panel-head"><h2>Importunité</h2></div>
+        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois vous avez prié pour chacun.</p>
+        <form class="line-form" id="prForm">
+          <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
+          <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
+          <button class="btn primary" type="submit">Ajouter</button>
+        </form>
+        <div class="err" role="alert"></div>
+        <div id="prayList"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Sujets exaucés</h2></div>
+        <div id="prayDone"></div>
+      </section>
+    </div>
+
+    <div class="grid-prier egal" data-volet-prier="heures" hidden>
+      <section class="panel">
+        <div class="panel-head"><h2>Heures de prière</h2></div>
+        <p class="panel-sub">Total prié = durée × nombre de participants.</p>
+        <form class="heure-form admin-only" id="heureForm">
+          <label class="inp"><span>Date</span><input name="date" type="date" required></label>
+          <label class="inp"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
+          <label class="inp"><span>Début</span><input name="debut" type="time"></label>
+          <label class="inp"><span>Fin</span><input name="fin" type="time"></label>
+          <label class="inp"><span>ou durée en heures</span><input name="nb" type="number" min="0" max="500" step="0.25" inputmode="decimal"></label>
+          <label class="inp"><span>Objectif</span><select name="objectif" id="heureObjectif"></select></label>
+          <button class="btn primary" type="submit">Ajouter</button>
+        </form>
+        <div class="live-calc" id="heureLive" role="status"></div>
+        <div class="err" role="alert"></div>
+        <label class="coche"><input type="checkbox" id="voirJournal" autocomplete="off" aria-controls="blocJournal"> Afficher le détail des temps de prière</label>
+        <div id="blocJournal" hidden>
+          <ul class="journal" id="heureJournal"></ul>
+          <button class="btn sm ghost danger admin-only" type="button" id="btnResetHeures">Remettre toutes les heures à zéro</button>
+        </div>
+      </section>
+      <section class="panel" id="heuresAnnees" hidden>
+        <div class="panel-head"><h2>Heures de prière par année</h2></div>
+        <p class="panel-sub">Durée × participants, selon la date de chaque temps de prière.</p>
+        <div class="chart"><svg id="heuresAnSvg" role="img" aria-label="Histogramme des heures de prière par année"></svg></div>
+        <details class="chiffres"><summary>Voir les chiffres</summary><div id="heuresAnTable"></div></details>
+      </section>
+    </div>
+
+    <section class="panel" data-volet-prier="objectifs" hidden>
+      <div class="panel-head"><h2>Objectifs de prière</h2>
+        <button class="btn sm admin-only" type="button" id="btnObjectif" aria-expanded="false" aria-controls="objForm"><svg class="ico"><use href="#i-plus"/></svg>Nouvel objectif</button></div>
+      <form class="line-form" id="objForm" hidden>
+        <input name="nom" type="text" maxlength="80" placeholder="Nom (ex. Veillée de Noël)" autocomplete="off" required aria-label="Nom de l'objectif">
+        <input name="cible" type="number" min="0" step="1" inputmode="numeric" placeholder="Heures visées" aria-label="Heures visées">
+        <button class="btn" type="submit">Créer</button>
+      </form>
+      <div class="err" role="alert"></div>
+      <label class="inp" id="champObjChoix"><span>Choisir un objectif</span><select id="objChoix" autocomplete="off"></select></label>
+      <div class="obj-list" id="objList"></div>
+    </section>
   </section>
 
   <!-- ======================= JEÛNE ======================= -->
@@ -403,8 +417,8 @@
   <!-- ======================= ÉVANGÉLISATION ======================= -->
   <section class="view" data-page="evangelisation" hidden>
     <div class="view-head">
-      <div class="grow"><h1>Évangélisation</h1><p>Le journal des sorties : où l'équipe est allée, qui elle a rencontré.</p></div>
-      <button class="btn primary" type="button" data-action="add-sortie"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle sortie</button>
+      <div class="grow"><h1>Actions évangéliques</h1><p>Ce que l'équipe a fait, dans les villes et en ligne, et les fruits que nous avons vus.</p></div>
+      <button class="btn primary" type="button" data-action="add-sortie"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle action</button>
     </div>
     <dl class="kpis" id="kpiSorties"></dl>
     <div id="sortieList"></div>
@@ -630,20 +644,27 @@
 
 <!-- ======================= Sortie ======================= -->
 <div class="modal" id="mSortie" role="dialog" aria-modal="true" aria-labelledby="mSortieT" hidden>
-  <h2 id="mSortieT">Nouvelle sortie</h2>
+  <h2 id="mSortieT">Nouvelle action</h2>
   <form id="sortieForm">
     <div class="form-grid">
-      <label class="inp"><span>Date</span><input name="date" type="date" required></label>
-      <div class="ville-rech"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees5"></label>
+      <label class="inp full"><span>Date</span><input name="date" type="date" required></label>
+      <fieldset class="choix full"><legend>Où a eu lieu l'action ?</legend>
+        <label><input type="radio" name="endroit" value="ville" required checked> Dans une ville</label>
+        <label><input type="radio" name="endroit" value="ligne"> En ligne</label></fieldset>
+      <div class="ville-rech" id="actionVille"><label class="inp"><span>Ville</span><input name="ville" required maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Écrivez la ville" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villesTrouvees5"></label>
             <ul id="villesTrouvees5" role="listbox" aria-label="Villes trouvées" hidden></ul></div>
+      <label class="inp" id="actionLieu"><span>Lieu (facultatif)</span><input name="lieu" maxlength="120" autocomplete="off" placeholder="Quartier, place, campus…"></label>
       <label class="inp full ville-pays" hidden><span>Nouvelle ville : dans quel pays ?</span><input name="nouveauPays" list="dlPays" maxlength="60" autocomplete="off"></label>
-      <label class="inp full"><span>Lieu (facultatif)</span><input name="lieu" maxlength="120" autocomplete="off" placeholder="Quartier, place, campus…"></label>
-      <div class="form-grid trois full">
-        <label class="inp"><span>Évangélistes</span><input name="equipe" type="number" min="0" max="100000" inputmode="numeric"></label>
-        <label class="inp"><span>Personnes rencontrées</span><input name="contacts" type="number" min="0" max="100000" inputmode="numeric"></label>
-        <label class="inp"><span>Décisions</span><input name="decisions" type="number" min="0" max="100000" inputmode="numeric"></label>
+      <div class="form-grid full">
+        <label class="inp"><span>Participants</span><input name="participants" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="0"></label>
+        <label class="inp"><span>Frères et sœurs</span><input name="equipe" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="0"></label>
       </div>
-      <label class="inp full"><span>Compte-rendu (facultatif)</span><textarea name="note" maxlength="4000" aria-describedby="consigneSortie"></textarea></label>
+      <div class="form-grid trois full">
+        <label class="inp"><span>Restaurations</span><input name="restaurations" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="0"></label>
+        <label class="inp"><span>Conversions</span><input name="conversions" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="0"></label>
+        <label class="inp"><span>Baptêmes</span><input name="baptemes" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <label class="inp full"><span>Compte rendu</span><textarea name="note" maxlength="4000" aria-describedby="consigneSortie"></textarea></label>
       <p class="consigne full" id="consigneSortie">Ne citez pas de nom : utilisez les fiches pour les personnes à recontacter.</p>
     </div>
     <div class="err" role="alert"></div>

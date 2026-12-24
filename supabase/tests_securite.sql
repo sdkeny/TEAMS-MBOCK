@@ -96,6 +96,9 @@ begin
   perform pg_temp.essai('supprimer le commentaire d''un autre', bob, format('delete from public.commentaires where id = %L', com), 'rien');
   perform pg_temp.essai('membre supprime une fiche', ali, format('delete from public.membres where id = %L', fiche), 'rien');
   perform pg_temp.essai('auteur modifie sa sortie', ali, format('update public.sorties set contacts = 3 where id = %L', sortie), 'ok');
+  perform pg_temp.essai('action en ligne', bob, 'insert into public.sorties (en_ligne, ville, participants, conversions, ajoute_par) values (true, '''', 12, 2, ''x'')', 'ok');
+  perform pg_temp.essai('action sans ville ni en ligne', bob, 'insert into public.sorties (ville, ajoute_par) values ('''', ''x'')', 'refus');
+  perform pg_temp.essai('nombre négatif', bob, 'insert into public.sorties (ville, baptemes, ajoute_par) values (''Lyon'', -1, ''x'')', 'refus');
   perform pg_temp.essai('auteur supprime sa sortie', ali, format('delete from public.sorties where id = %L', sortie), 'ok');
 
   -- Réunions visio : chacun les siennes ; la salle, aux seuls membres validés.
