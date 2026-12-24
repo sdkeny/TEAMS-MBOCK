@@ -373,7 +373,8 @@
           </form>
           <div class="live-calc" id="heureLive" role="status"></div>
           <div class="err" role="alert"></div>
-          <ul class="journal" id="heureJournal"></ul>
+          <label class="coche"><input type="checkbox" id="voirJournal" autocomplete="off" aria-controls="heureJournal"> Afficher le détail des temps de prière</label>
+          <ul class="journal" id="heureJournal" hidden></ul>
           <button class="btn sm ghost danger admin-only" type="button" id="btnResetHeures">Remettre toutes les heures à zéro</button>
         </section>
       </div>

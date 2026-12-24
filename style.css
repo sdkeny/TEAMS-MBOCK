@@ -448,6 +448,8 @@ thead th { color: var(--muted); }
 .heure-form .btn { grid-column: span 2; min-height: 40px; }
 .live-calc { font-size: 13.5px; color: var(--good-text); font-weight: 550; }
 .live-calc:not(:empty) { margin-top: 9px; }
+.coche { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; font-size: 14px; cursor: pointer; }
+.coche input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand-fond); }
 .journal { margin: 12px 0 6px; }
 .journal li:not(.muted-line) { display: flex; align-items: center; gap: 12px; padding: 5px 0; border-top: 1px solid var(--grid); font-size: 14px; min-height: 44px; }
 .journal b { font-variant-numeric: tabular-nums; min-width: 48px; }

@@ -914,6 +914,7 @@ $("#objForm").addEventListener("submit", async e => {
   if (nom && await ecrire(e.submitter, () => sb.from("objectifs").insert({ nom, cible: cible > 0 ? cible : null, cree_par: moi.nom, cree_par_id: moi.id }), ["objectifs"], f.nextElementSibling)) f.reset();
 });
 
+$("#voirJournal").addEventListener("change", e => { $("#heureJournal").hidden = !e.target.checked; });
 const fHeure = $("#heureForm");
 fHeure.addEventListener("input", () => {
   const c = fHeure.debut.value && fHeure.fin.value ? creneau(fHeure.date.value || aujourdhui(), fHeure.debut.value, fHeure.fin.value) : null;
@@ -933,6 +934,7 @@ fHeure.addEventListener("submit", async e => {
     Object.assign(ligne, { heures: Math.round(c.heures * 100) / 100, heure_debut: d, heure_fin: f, debut_le: c.debut.toISOString(), fin_le: c.fin.toISOString() });
   } else { err.textContent = "Indiquez une heure de début et de fin, ou un nombre d'heures."; return; }
   if (await ecrire(e.submitter, () => sb.from("priere_heures").insert(ligne), ["priere_heures"], err)) {
+    toast(`${fmtH(heuresPriees(ligne))} h de prière ajoutées.`);
     fHeure.participants.value = fHeure.nb.value = fHeure.debut.value = fHeure.fin.value = "";
     $("#heureLive").textContent = "";
   }
