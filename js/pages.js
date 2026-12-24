@@ -26,43 +26,67 @@ function dessinerFrance(svg, vs = []) {
       s("circle", { class: "point", cx: ((v.lon - o) * kx * ech + 12).toFixed(1), cy: ((n - v.lat) * ech + 12).toFixed(1), r: (3 + Math.sqrt(v.fiches / max) * 9).toFixed(1) })));
 }
 dessinerFrance($("#lockCarte"));
-$("#voirRelances").addEventListener("click", () => voirFiches({ statut: "Rétrograde" }));
-$("#voirFiches").addEventListener("click", () => voirFiches({}));
-
+/* Au-delà de 100 heures, les centièmes n'apportent rien. */
+const fmtTotalH = n => n >= 100 ? nombre(Math.round(n)) : fmtH(n);
+/* Répartition d'un total : une barre, dont les couleurs sont reprises devant chaque ligne. */
+function barreParts(parts, legende) {
+  const vus = parts.filter(([, n]) => n);
+  return h("div", { class: "bilan-vue" }, h("div", { class: "parts", role: "img", "aria-label": vus.map(([nom, n]) => `${nom} : ${nombre(n)}`).join(", ") || "Aucune donnée" },
+    vus.map(([nom, n, c]) => h("i", { style: `flex:${n};background:${c}`, title: `${nom} : ${nombre(n)}` }))), h("small", null, legende));
+}
+/* Douze derniers mois, un bâton par mois. */
+function barresMois(lignes, ecrire) {
+  const d = new Date(), mois = Array.from({ length: 12 }, (_, i) => isoJour(new Date(d.getFullYear(), d.getMonth() - 11 + i, 1)).slice(0, 7));
+  const vals = mois.map(m => lignes.filter(x => x.date.slice(0, 7) === m).reduce((t, x) => t + x.n, 0)), max = Math.max(...vals, 0);
+  const texte = i => `${dateObj(mois[i] + "-01").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })} : ${ecrire(vals[i])}`;
+  return h("div", { class: "bilan-vue" }, h("div", { class: "batons", role: "img", "aria-label": vals.map((v, i) => v ? texte(i) : "").filter(Boolean).join(", ") || "Rien sur les 12 derniers mois" },
+    vals.map((v, i) => h("i", { class: v ? null : "zero", style: `height:${v ? Math.max(12, v / max * 100) : 6}%`, title: texte(i) }))), h("small", null, "12 derniers mois"));
+}
+function blocBilan(page, titre, total, sous, vue, lignes) {
+  return h("section", { class: "bilan-bloc" },
+    h("h3", null, h("button", { type: "button", "data-goto": page, title: `Ouvrir ${VUES[page]}` }, ico(page), h("span", null, titre), ico("chevron"))),
+    h("p", { class: "bilan-total" }, typeof total === "number" ? nombre(total) : total), h("p", { class: "bilan-sous" }, sous), vue,
+    h("dl", null, lignes.map(([nom, v, couleur]) => h("div", { class: /^0\D*$/.test(String(v)) || v === "—" ? "nul" : null }, h("dt", null, couleur ? h("i", { class: "puce", style: `background:${couleur}` }) : null, nom), h("dd", null, typeof v === "number" ? nombre(v) : v)))));
+}
+/* Sur téléphone, seuls les quatre totaux s'affichent d'abord. */
+$("#bilanPlus").addEventListener("click", e => {
+  const ouvert = $("#bilan").classList.toggle("ouvert");
+  e.currentTarget.setAttribute("aria-expanded", ouvert);
+  e.currentTarget.textContent = ouvert ? "Réduire" : "Voir tous les chiffres";
+});
 function afficherAccueil() {
   const { sorties, prieres, retraites } = ETAT, membres = actifs(), st = compter(membres, "statut"), auj = aujourdhui();
-  const enCours = prieres.filter(p => !p.exauce), relances = membres.filter(m => m.statut === "Rétrograde");
+  const enCours = prieres.filter(p => !p.exauce);
   $("#heroDate").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   $("#heroBonjour").textContent = `Bonjour ${(moi.nom || "").split(" ")[0]}`.trim();
   dessinerFrance($("#heroCarte"), villes().filter(v => v.pays === "France" && v.fiches));
 
-  kpis("#kpiAccueil", [
-    ["Personnes suivies", membres.length, pluriel(st.get("Jeune converti") || 0, "jeune converti", "jeunes convertis")],
-    ["Villes actives", new Set(membres.map(m => m.ville)).size, `dans ${pluriel(new Set(membres.map(m => paysDe(m.ville))).size, "pays", "pays")}`],
-    ["Actions évangéliques", sorties.length, pluriel(somme(sorties, "conversions"), "conversion")],
-    ["Sujets de prière", enCours.length, `${pluriel(prieres.length - enCours.length, "sujet exaucé", "sujets exaucés")}`]
-  ]);
+  /* Bilan global : mêmes calculs que dans chaque onglet, tous temps confondus. */
+  const temps = tousLesTemps(), an = auj.slice(0, 4), jeunes = jeunesEffectues(), nbVilles = new Set(membres.map(m => m.ville)).size, nbPays = new Set(membres.map(m => paysDe(m.ville))).size;
+  const heuresDe = debut => `${fmtTotalH(totalHeures(temps.filter(x => x.date.startsWith(debut))))} h`, prochain = ETAT.temps_jeune.filter(j => etatJeune(j) !== "passe").map(j => jour(j.date_debut)).sort()[0];
+  const statuts = STATUTS.map(x => [{ "Jeune converti": "Jeunes convertis", "Rétrograde": "Rétrogrades", "Membre": "Membres" }[x.nom] || "Dirigeants d'assemblée", st.get(x.nom) || 0, x.couleur]);
+  const typesJeune = [["Partiels", jeunes.p, "var(--j-partiel)"], ["Complets", jeunes.c, "var(--j-complet)"]];
+  $("#bilan").replaceChildren(
+    blocBilan("effectifs", "Membres", membres.length, nbVilles ? `dans ${pluriel(nbVilles, "ville")}, ${pluriel(nbPays, "pays", "pays")}` : "aucune fiche", barreParts(statuts, "répartition par statut"), [
+      ...statuts, ["Assemblées de maison", ETAT.assemblees.length]]),
+    blocBilan("evangelisation", ["Actions", h("span", { class: "nav-long" }, " évangéliques")], sorties.length, `dont ${nombre(sorties.filter(x => jour(x.date_sortie).startsWith(an)).length)} en ${an}`, barresMois(sorties.map(x => ({ date: jour(x.date_sortie), n: 1 })), v => pluriel(v, "action")), [
+      ["Participants", somme(sorties, "participants")], ["Frères et sœurs", somme(sorties, "equipe")], ["Conversions", somme(sorties, "conversions")], ["Restaurations", somme(sorties, "restaurations")], ["Baptêmes", somme(sorties, "baptemes")]]),
+    blocBilan("prier", "Prière", `${fmtTotalH(totalHeures(temps))} h`, `dont ${heuresDe(an)} en ${an}`, barresMois(temps.map(x => ({ date: x.date, n: x.h })), v => `${fmtH(v)} h`), [
+      ["Ce mois-ci", heuresDe(moisCourant())], ["Importunité", `${nombre(somme(ETAT.importunites, "nombre"))} fois`], ["Temps d'importunité", fmtDuree(somme(ETAT.importunites, "minutes"))], ["Sujets en cours", enCours.length], ["Sujets exaucés", prieres.length - enCours.length]]),
+    blocBilan("jeune", "Jeûnes effectués", jeunes.p + jeunes.c, jeunes.personnes ? `par ${pluriel(jeunes.personnes, "personne")}` : "aucun pour l'instant", barreParts(typesJeune, "partiels et complets"), [
+      ...typesJeune, ["Temps de jeûne passés", ETAT.temps_jeune.filter(j => etatJeune(j) === "passe").length], ["Temps de jeûne prévus", ETAT.temps_jeune.filter(j => etatJeune(j) !== "passe").length], ["Prochain jeûne", prochain ? fmtCourt(prochain) : "—"]]));
 
-  /* Les plus anciennes rencontres d'abord : ce sont elles qu'on risque d'oublier. */
-  const ligne = m => h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
-    avatar(nomComplet(m), m.compte_id, "lg"),
-    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, m.ville)),
-    h("span", { class: "quand" }, m.date_rencontre ? fmtCourt(m.date_rencontre) : ""));
   const remplir = (id, lignes, texte) => $(id).replaceChildren(...(lignes.length ? lignes : [h("p", { class: "muted-line" }, texte)]));
-  remplir("#accRelances", relances.sort((a, b) => jour(a.date_rencontre).localeCompare(jour(b.date_rencontre))).slice(0, 5).map(ligne), "Personne pour le moment.");
-  $("#voirRelances").hidden = !relances.length;
-  $("#voirRelances").textContent = relances.length > 5 ? `Voir les ${nombre(relances.length)}` : "Tout voir";
-  remplir("#accArrivees", membres.filter(m => m.date_rencontre).sort(recent("date_rencontre")).slice(0, 5).map(ligne), "Personne pour l'instant.");
-  remplir("#accPrieres", enCours.slice().sort(recent("confie_le")).slice(0, 5).map(p => {
-    const m = membre(p.membre_id);
-    return h("div", { class: "pray-line" }, h("div", { class: "body" }, h("div", { class: "txt" }, p.texte), h("div", { class: "pl-who" }, m ? `${nomComplet(m)}, ${m.ville}` : "Toute l'équipe")));
-  }), "Aucun sujet de prière en cours.");
   const evenement = (iso, titre, detail, avenir) => h("div", { class: "evt" + (avenir ? " avenir" : "") }, boiteDate(iso), h("div", { class: "body" }, h("b", null, titre), h("div", { class: "pl-who" }, detail)));
   const prochaines = [
     ...retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).map(r => [r.date_debut, r.titre, ["Retraite", r.lieu].filter(Boolean).join(" · ")]),
     ...ETAT.reunions.filter(r => etatReunion(r) !== "passee").map(r => [r.debut_le, r.titre, ["Réunion visio · ", etatReunion(r) === "encours" ? "en cours" : fmtHeure(r.debut_le), visioOuverte(r) && [" · ", boutonVisio(r, "lien")]]]),
     ...ETAT.temps_jeune.filter(j => etatJeune(j) !== "passe").map(j => [j.date_debut, j.titre, [j.type ? `Jeûne ${j.type.toLowerCase()}` : "Jeûne", etatJeune(j) === "encours" ? "en cours" : "", j.forme].filter(Boolean).join(" · ")])
   ].sort((a, b) => dateObj(a[0]) - dateObj(b[0])).slice(0, 3);
+  /* Calendrier de Fabrice : ce qui est en cours, puis la suite. */
+  remplir("#accFabrice", periodes(ETAT.calendrier).filter(p => p.fin >= auj).slice(0, 4).map(p => evenement(p.debut, p.texte,
+    [h("i", { class: `puce t-${p.type[0]}` }), p.debut <= auj ? `En ce moment${p.fin > auj ? `, jusqu'au ${fmtCourt(p.fin)}` : ""}` : libelleJours(p), nbJours(p) > 1 ? ` · ${nbJours(p)} jours` : ""], true)),
+    ETAT.calendrier.length ? "Rien de prévu pour l'instant." : "Le calendrier est vide pour l'instant.");
   remplir("#accAgenda", [
     ...prochaines.map(p => evenement(...p, true)),
     ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, x.en_ligne ? "Action en ligne" : `Action à ${x.ville}`, resumeAction(x)))
@@ -877,11 +901,11 @@ $$("[data-goto=prier]").forEach(b => b.addEventListener("click", () => ouvrirOng
 
 function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
-  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes"), temps = tousLesTemps();
+  const heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes"), temps = tousLesTemps();
   kpis("#kpiPrier", [
-    ["Total global de prière", `${fmtH(totalHeures(temps))} h`, tempsPrie ? `${fmtH(totalHeures(temps) - tempsPrie / 60)} h de temps de prière + ${fmtDuree(tempsPrie)} d'importunité` : `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
-    ["Heures ce mois-ci", `${fmtH(totalHeures(temps.filter(x => x.date.slice(0, 7) === moisCourant())))} h`, new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })],
-    ["Importunité", somme(ETAT.importunites, "nombre"), (tempsPrie ? `fois, et ${fmtDuree(tempsPrie)} de prière · ` : "") + pluriel(enCours.length, "sujet en cours", "sujets en cours") + (equipe ? `, dont ${equipe} pour toute l'équipe` : "")],
+    ["Total global de prière", `${fmtTotalH(totalHeures(temps))} h`, tempsPrie ? `${fmtTotalH(totalHeures(temps) - tempsPrie / 60)} h de temps de prière + ${fmtDuree(tempsPrie)} d'importunité` : `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
+    ["Heures ce mois-ci", `${fmtTotalH(totalHeures(temps.filter(x => x.date.slice(0, 7) === moisCourant())))} h`, new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })],
+    ["Importunité", somme(ETAT.importunites, "nombre"), `fois${tempsPrie ? `, ${fmtDuree(tempsPrie)} de prière` : ""} · ${pluriel(enCours.length, "sujet en cours", "sujets en cours")}`],
     ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"]
   ]);
   $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet en cours.")]));
@@ -1026,10 +1050,15 @@ const inscritsJeune = id => ETAT.jeune_inscrits.filter(x => x.jeune_id === id).s
 const detailJeunes = (p, c) => [p ? pluriel(p, "partiel") : "", c ? pluriel(c, "complet") : ""].filter(Boolean).join(" · ");
 const ETATS_JEUNE = { "À venir": "var(--st-converti)", "En cours": "var(--warning)", "Effectué": "var(--good)" };
 
+/* Comptes rendus « Effectué » de toute l'équipe. */
+function jeunesEffectues() {
+  const faits = ETAT.jeune_inscrits.filter(x => x.etat === "Effectué");
+  return { p: somme(faits, "partiels"), c: somme(faits, "complets"), personnes: new Set(faits.map(x => x.auteur_id || x.auteur)).size };
+}
 function afficherJeune() {
   const liste = ETAT.temps_jeune, avenir = liste.filter(j => etatJeune(j) !== "passe").sort((a, b) => a.date_debut.localeCompare(b.date_debut));
   const passes = liste.filter(j => etatJeune(j) === "passe").sort(recent("date_debut")), proch = avenir[0], gens = proch ? inscritsJeune(proch.id) : [];
-  const faits = ETAT.jeune_inscrits.filter(x => x.etat === "Effectué"), p = somme(faits, "partiels"), c = somme(faits, "complets");
+  const { p, c } = jeunesEffectues();
   kpis("#kpiJeune", [
     [proch && etatJeune(proch) === "encours" ? "En ce moment" : "Prochain jeûne", proch ? fmtCourt(proch.date_debut) : "—", proch ? proch.titre : "à définir"],
     ["Participants", gens.length, proch ? "à ce jeûne" : "aucun jeûne prévu"],
@@ -1068,7 +1097,7 @@ function carteJeune(j) {
   return h("article", { class: "sortie reunion" + (etat === "passe" ? "" : " avenir") }, boiteDate(j.date_debut),
     h("div", { class: "main" }, etat === "encours" ? h("span", { class: "pill" }, "En cours") : null, h("h3", null, j.titre),
       h("div", { class: "lieu" }, [n > 1 ? `du ${fmtCourt(j.date_debut)} au ${fmtCourt(finJeune(j))}` : "1 jour", j.nombre ? pluriel(j.nombre, "jeûne") : "", j.type ? `jeûne ${j.type.toLowerCase()}` : "", j.forme, `défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
-    bouton(mien ? "Mon compte rendu" : "Rejoindre le jeûne", mien ? "" : "primary", () => ouvrirRapport(j, mien)),
+    bouton(mien ? "Mon compte rendu" : "Rejoindre le jeûne", mien || etat === "passe" ? "" : "primary", () => ouvrirRapport(j, mien)),
     suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
       if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
     })) : null,
@@ -1136,8 +1165,8 @@ $("#rapportQuitter").addEventListener("click", async e => {
 });
 
 /* ======================= Évangélisation ======================= */
-const stat = (val, lab) => h("div", { class: "stat" }, h("b", null, nombre(val)), h("span", null, lab));
-const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString("fr-FR", { month: "short" }) : ""), h("small", null, d ? d.getFullYear() : "")); };
+const stat = (val, lab) => h("div", { class: val ? "stat" : "stat nul" }, h("b", null, nombre(val)), h("span", null, lab));
+const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString("fr-FR", { month: "short" }) : ""), d && d.getFullYear() !== new Date().getFullYear() ? h("small", null, d.getFullYear()) : null); };
 
 const endroitAction = x => x.en_ligne ? "En ligne" : x.ville;
 /* Les fruits d'une action. Les anciennes sorties gardent leurs rencontres et leurs décisions. */
@@ -1157,6 +1186,7 @@ function afficherEvangelisation() {
     ["Baptêmes", somme(liste, "baptemes"), ceMois("baptemes").replace("aucune", "aucun")]
   ]);
   afficherActionsAnnees();
+  $("#sortieList").classList.toggle("liste-actions", nb > 0);
   $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
 }
 /* Totaux de chaque année, jusqu'à l'année en cours. */

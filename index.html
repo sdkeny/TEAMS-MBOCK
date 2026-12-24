@@ -203,29 +203,27 @@
       </div>
       <svg class="hero-carte" id="heroCarte" aria-hidden="true"></svg>
     </section>
-    <dl class="kpis" id="kpiAccueil"></dl>
+    <section class="bilan-panneau" aria-labelledby="bilanT">
+      <header><h2 id="bilanT">Bilan global</h2><p>Toute l'équipe, depuis le début</p></header>
+      <div class="bilan-grille" id="bilan"></div>
+      <button class="bilan-plus" type="button" id="bilanPlus" aria-expanded="false" aria-controls="bilan">Voir tous les chiffres</button>
+    </section>
 
     <div class="tableau">
-      <section class="panel"><div class="panel-head"><h2>Rétrogrades</h2><button class="lien" type="button" id="voirRelances">Tout voir</button></div><div id="accRelances"></div></section>
-      <section class="panel"><div class="panel-head"><h2>Derniers arrivés</h2><button class="lien" type="button" id="voirFiches">Toutes les fiches</button></div><div id="accArrivees"></div></section>
-      <section class="panel"><div class="panel-head"><h2>Prions pour</h2><button class="lien" type="button" data-goto="prier">Tous les sujets</button></div><div id="accPrieres"></div></section>
       <section class="panel"><div class="panel-head"><h2>Agenda de l'équipe</h2><button class="lien" type="button" data-goto="evangelisation">Toutes les actions</button></div><div id="accAgenda"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Prochaines activités de Fabrice</h2><button class="lien" type="button" data-goto="calendrier">Voir le calendrier</button></div><div id="accFabrice"></div></section>
     </div>
 
-    <section class="present">
-      <div>
-        <h2 class="titre-section">Qui sommes-nous</h2>
-        <p class="lead">L'équipe Mbock est née d'un désir simple : partager l'Évangile là où nous vivons, et ne laisser personne seul sur le chemin.</p>
+    <section class="present" aria-labelledby="presentT">
+      <div class="present-tete">
+        <h2 id="presentT">Qui sommes-nous</h2>
+        <p class="lead">L'équipe Mbock est née d'un désir simple : partager l'Évangile là où nous vivons, et ne laisser personne seul sur le chemin.</p>
+      </div>
+      <div class="present-texte">
         <p>De Grenoble à Lille, de Bordeaux à Strasbourg, chaque ville a son groupe local. Nous sortons à la rencontre des gens, nous accueillons
           les nouveaux, nous les accompagnons pas à pas et nous portons ensemble leurs besoins dans la prière.</p>
-        <p>Cet espace est notre mémoire commune : qui a été rencontré, où en est chacun, ce que Dieu répond.</p>
+        <p>Cet espace est notre mémoire commune : qui a été rencontré, où en est chacun, ce que Dieu répond.</p>
       </div>
-      <ul class="values">
-        <li><svg class="ico"><use href="#i-livre"/></svg><div><b>Évangéliser</b><span>Sortir, rencontrer, annoncer la bonne nouvelle.</span></div></li>
-        <li><svg class="ico"><use href="#i-effectifs"/></svg><div><b>Accompagner</b><span>Suivre chaque personne jusqu'à l'intégration.</span></div></li>
-        <li><svg class="ico"><use href="#i-prier"/></svg><div><b>Prier</b><span>Porter les besoins de tous, célébrer les exaucements.</span></div></li>
-        <li><svg class="ico"><use href="#i-retraites"/></svg><div><b>Se retrouver</b><span>Des retraites pour se ressourcer et grandir ensemble.</span></div></li>
-      </ul>
     </section>
 
     <section id="galerieBloc" hidden>
