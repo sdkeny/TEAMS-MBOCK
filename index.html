@@ -339,7 +339,7 @@
     <div class="grid-prier" data-volet-prier="sujets">
       <section class="panel">
         <div class="panel-head"><h2>Importunité</h2></div>
-        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois vous avez prié pour chacun.</p>
+        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois, et combien de temps, vous avez prié pour chacun.</p>
         <form class="line-form" id="prForm">
           <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
           <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
@@ -469,29 +469,36 @@
   <section class="view" data-page="calendrier" hidden>
     <div class="view-head">
       <div class="grow"><h1>Calendrier de Fabrice</h1><p>Où Fabrice MBOCK sera, mois par mois.</p></div>
-      <button class="btn admin-only" type="button" id="btnCalFichier"><svg class="ico"><use href="#i-importer"/></svg>Importer un fichier</button>
+      <button class="btn" type="button" id="btnCalExport"><svg class="ico"><use href="#i-telecharger"/></svg>Exporter</button>
+      <button class="btn admin-only" type="button" id="btnCalFichier"><svg class="ico"><use href="#i-importer"/></svg>Importer</button>
       <input type="file" id="calFichier" aria-label="Fichier Excel du calendrier" accept=".xlsx" hidden>
       <button class="btn primary admin-only" type="button" id="btnDate"><svg class="ico"><use href="#i-plus"/></svg>Ajouter une date</button>
     </div>
-    <section class="panel" id="calProchain" hidden>
-      <div class="panel-head"><h2>Prochainement</h2></div>
+    <section class="cal-prochain" id="calProchain" aria-labelledby="calProchainT" hidden>
+      <h2 id="calProchainT">Prochainement</h2>
       <ul class="cal-suite" id="calSuite"></ul>
     </section>
-    <div class="cal-barre">
-      <div class="cal-an"><button class="btn icon" type="button" id="calMoins" aria-label="Année précédente"><svg class="ico cal-g"><use href="#i-chevron"/></svg></button><b id="calAnnee"></b><button class="btn icon" type="button" id="calPlus" aria-label="Année suivante"><svg class="ico cal-d"><use href="#i-chevron"/></svg></button></div>
-      <div class="cal-mois" id="calMois" role="group" aria-label="Choisir un mois"></div>
-    </div>
-    <div class="grid-prier">
-      <section class="panel cal-panneau">
-        <div class="panel-head"><h2 id="calTitre" aria-live="polite"></h2>
-          <div class="cal-nav"><button class="btn sm" type="button" id="calAuj">Aujourd'hui</button><button class="btn icon" type="button" id="calPrec" aria-label="Mois précédent"><svg class="ico cal-g"><use href="#i-chevron"/></svg></button><button class="btn icon" type="button" id="calSuiv" aria-label="Mois suivant"><svg class="ico cal-d"><use href="#i-chevron"/></svg></button></div></div>
-        <div class="cal-grille" id="calGrille" aria-hidden="true"></div>
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2>Dans le mois</h2></div>
+    <section class="panel cal-panneau" aria-labelledby="calTitre">
+      <div class="cal-outils">
+        <h2 id="calTitre" aria-live="polite"></h2>
+        <div class="cal-nav">
+          <button class="btn icon" type="button" id="calPrec"><svg class="ico cal-g"><use href="#i-chevron"/></svg></button>
+          <button class="btn" type="button" id="calAuj">Aujourd'hui</button>
+          <button class="btn icon" type="button" id="calSuiv"><svg class="ico cal-d"><use href="#i-chevron"/></svg></button>
+        </div>
+        <div class="onglets cal-mode" id="calMode" role="group" aria-label="Affichage">
+          <button type="button" data-mode="mois" aria-pressed="true">Mois</button>
+          <button type="button" data-mode="annee" aria-pressed="false">Année</button>
+        </div>
+      </div>
+      <p class="cal-vide" id="calVide" hidden>Le calendrier est vide pour l'instant.</p>
+      <div id="calVueMois">
+        <div class="cal-grille" id="calGrille"></div>
         <ul class="cal-liste" id="calListe"></ul>
-      </section>
-    </div>
+      </div>
+      <div class="cal-annee" id="calAnneeVue" hidden></div>
+      <ul class="cal-legende" id="calLegende" aria-label="Couleurs"></ul>
+    </section>
   </section>
 
   <footer class="pied">
@@ -625,6 +632,32 @@
   </form>
 </div>
 
+<!-- ======================= Export du calendrier ======================= -->
+<div class="modal petite" id="mExport" role="dialog" aria-modal="true" aria-labelledby="mExportT" hidden>
+  <div class="modal-tete"><h2 id="mExportT">Exporter le calendrier</h2>
+    <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
+  <div class="choix">
+    <button type="button" data-export="annee"><b>L'année en PDF</b><span id="expAnnee"></span></button>
+    <button type="button" data-export="mois"><b>Le mois en PDF</b><span id="expMois"></span></button>
+    <button type="button" data-export="excel"><b>L'année en Excel</b><span id="expExcel"></span></button>
+  </div>
+  <p class="consigne">Pour le PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d'impression.</p>
+</div>
+<div id="impression" aria-hidden="true"></div>
+
+<!-- ======================= Détail d'un événement du calendrier ======================= -->
+<div class="modal petite" id="mCal" role="dialog" aria-modal="true" aria-labelledby="mCalT" hidden>
+  <div class="modal-tete"><span class="cal-type" id="mCalType"></span>
+    <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
+  <h2 id="mCalT"></h2>
+  <p class="cal-quand" id="mCalJours"></p>
+  <p class="cal-duree" id="mCalDuree"></p>
+  <div class="modal-foot" id="mCalActions">
+    <button class="btn" type="button" id="mCalSupprimer"><svg class="ico"><use href="#i-supprimer"/></svg>Supprimer</button>
+    <button class="btn primary" type="button" id="mCalModifier"><svg class="ico"><use href="#i-modifier"/></svg>Modifier</button>
+  </div>
+</div>
+
 <!-- ======================= Date du calendrier ======================= -->
 <div class="modal" id="mDate" role="dialog" aria-modal="true" aria-labelledby="mDateT" hidden>
   <h2 id="mDateT">Ajouter une date</h2>
@@ -648,8 +681,12 @@
   <h2 id="mImportuniteT">Importunité</h2>
   <p class="imp-sujet" id="impSujet"></p>
   <form id="impForm">
-    <label class="inp"><span>Combien de fois avez-vous prié pour ce sujet ?</span><input name="nombre" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 20" required></label>
-    <p class="consigne">Ce nombre s'ajoute à ceux déjà indiqués.</p>
+    <label class="inp"><span>Combien de fois avez-vous prié pour ce sujet ?</span><input name="nombre" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 20"></label>
+    <fieldset class="imp-temps"><legend>Combien de temps y avez-vous passé ?</legend>
+      <label class="inp"><span>Heures</span><input name="heures" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="ex. 1"></label>
+      <label class="inp"><span>Minutes</span><input name="minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="ex. 30"></label>
+    </fieldset>
+    <p class="consigne">Remplissez l'un, l'autre, ou les deux. Tout s'ajoute à ce qui est déjà indiqué.</p>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
       <button class="btn ghost" type="button" data-close>Annuler</button>

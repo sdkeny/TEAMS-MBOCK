@@ -813,6 +813,9 @@ $("#passageForm").addEventListener("submit", async e => {
 
 /* ======================= Prier ======================= */
 const importunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "nombre");
+const tempsImportunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "minutes");
+/* « 20 fois · 1 h 30 », sans la partie restée vide. */
+const libelleImportunite = (fois, min) => [fois || !min ? `${nombre(fois)} fois` : "", min ? fmtDuree(min) : ""].filter(Boolean).join(" · ");
 /* Total prié : durée × participants. */
 const heuresPriees = x => Number(x.heures) * (x.participants || 1);
 const sommeHeures = l => l.reduce((t, x) => t + heuresPriees(x), 0);
@@ -829,18 +832,18 @@ function afficherImportunite() {
   if (!p) return;
   const l = ETAT.importunites.filter(x => x.priere_id === p.id).sort(recent("cree_le"));
   $("#impSujet").textContent = p.texte;
-  $("#impTotal").textContent = l.length ? `Total : ${nombre(importunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
-  $("#impListe").replaceChildren(...l.map(x => h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("b", null, nombre(x.nombre)), h("span", { class: "grow" }, x.auteur),
-    peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${nombre(x.nombre)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
+  $("#impTotal").textContent = l.length ? `Total : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
+  $("#impListe").replaceChildren(...l.map(x => h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("b", null, libelleImportunite(x.nombre, x.minutes || 0)), h("span", { class: "grow" }, x.auteur),
+    peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${libelleImportunite(x.nombre, x.minutes || 0)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
 }
 $("#impForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const f = e.target, nb = entier(f.nombre.value), id = sujetImportunite;
-  if (!nb) { $(".err", f).textContent = "Indiquez un nombre."; return; }
-  if (!await ecrire(e.submitter, () => sb.from("importunites").insert({ priere_id: id, nombre: nb, auteur: moi.nom, auteur_id: moi.id }), ["importunites"], $(".err", f))) return;
+  const f = e.target, nb = entier(f.nombre.value), minutes = entier(f.heures.value) * 60 + entier(f.minutes.value), id = sujetImportunite;
+  if (!nb && !minutes) { $(".err", f).textContent = "Indiquez un nombre de fois, un temps, ou les deux."; return; }
+  if (!await ecrire(e.submitter, () => sb.from("importunites").insert({ priere_id: id, nombre: nb, minutes, auteur: moi.nom, auteur_id: moi.id }), ["importunites"], $(".err", f))) return;
   f.reset();
   fermerTout();
-  toast(`Importunité ajoutée : ${nombre(nb)}. Total : ${nombre(importunite(id))}.`);
+  toast(`Importunité ajoutée : ${libelleImportunite(nb, minutes)}. Total : ${libelleImportunite(importunite(id), tempsImportunite(id))}.`);
 });
 function lignePriere(p, m) {
   const fait = !!p.exauce;
@@ -849,7 +852,7 @@ function lignePriere(p, m) {
     h("div", { class: "body" }, h("div", { class: "txt" }, p.texte),
       h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : "Toute l'équipe · ",
         `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
-      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${nombre(importunite(p.id))}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, nombre(importunite(p.id))), fait ? null : ico("plus"))),
+      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, libelleImportunite(importunite(p.id), tempsImportunite(p.id))), fait ? null : ico("plus"))),
     h("div", { class: "act" }, bEx, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
       if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
     }) : null));
@@ -871,9 +874,9 @@ $$("[data-goto=prier]").forEach(b => b.addEventListener("click", () => ouvrirOng
 
 function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
-  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures;
+  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes");
   kpis("#kpiPrier", [
-    ["Importunité", somme(ETAT.importunites, "nombre"), pluriel(enCours.length, "sujet en cours", "sujets en cours") + (equipe ? `, dont ${equipe} pour toute l'équipe` : "")],
+    ["Importunité", somme(ETAT.importunites, "nombre"), (tempsPrie ? `fois, et ${fmtDuree(tempsPrie)} de prière · ` : "") + pluriel(enCours.length, "sujet en cours", "sujets en cours") + (equipe ? `, dont ${equipe} pour toute l'équipe` : "")],
     ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"],
     ["Heures de prière", fmtH(sommeHeures(heures)), `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
     ["Heures ce mois-ci", fmtH(sommeHeures(heures.filter(x => jour(x.date_priere).slice(0, 7) === moisCourant()))), new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })]

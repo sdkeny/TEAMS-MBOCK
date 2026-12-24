@@ -270,6 +270,11 @@ create table if not exists public.importunites (
   auteur_id  uuid references auth.users on delete set null,
   cree_le    timestamptz not null default now()
 );
+-- Temps passé, en minutes. Une saisie porte un nombre de fois, un temps, ou les deux.
+alter table public.importunites add column if not exists minutes integer not null default 0 check (minutes between 0 and 6000000);
+alter table public.importunites drop constraint if exists importunites_nombre_check;
+alter table public.importunites drop constraint if exists importunites_saisie_check;
+alter table public.importunites add constraint importunites_saisie_check check (nombre between 0 and 100000 and (nombre > 0 or minutes > 0));
 create index if not exists idx_importunites_priere on public.importunites (priere_id);
 
 -- Calendrier de Fabrice MBOCK : une ligne par jour. Seuls les administrateurs l'écrivent.
@@ -307,7 +312,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 19 $$;
+returns integer language sql stable set search_path = '' as $$ select 20 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
