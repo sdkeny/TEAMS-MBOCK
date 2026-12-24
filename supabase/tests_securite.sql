@@ -60,13 +60,14 @@ begin
   insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (jeune, 'Alice Test', ali);
   insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values ('Maison Test', 'Lyon', 'Alice Test', ali) returning id into asm;
   insert into public.objectifs (nom) values ('x');
+  insert into public.calendrier (jour, texte, ajoute_par) values ('2026-03-01', 'Ancien', 'x'), ('2025-03-01', 'Autre année', 'x');
   insert into public.prieres (texte, auteur, auteur_id) values ('Sujet importunité', 'Alice Test', ali);
   insert into public.importunites (priere_id, nombre, auteur, auteur_id) select id, 40, 'Alice Test', ali from public.prieres where texte = 'Sujet importunité';
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
   -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
-  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees','importunites','calendrier'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
     perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
@@ -160,6 +161,16 @@ begin
   perform pg_temp.essai('supprimer les siennes', bob, 'delete from public.importunites where nombre = 25', 'ok');
   perform pg_temp.essai('admin saisit des participants', adm, 'insert into public.priere_heures (heures, participants, auteur) values (2, 10, ''x'')', 'ok');
   perform pg_temp.essai('zéro participant', adm, 'insert into public.priere_heures (heures, participants, auteur) values (2, 0, ''x'')', 'refus');
+
+  -- Calendrier : tout le monde le lit, les administrateurs l'écrivent.
+  perform pg_temp.essai('membre ajoute au calendrier', bob, 'insert into public.calendrier (jour, texte, ajoute_par) values (''2026-05-01'', ''x'', ''x'')', 'refus');
+  perform pg_temp.essai('membre efface le calendrier', bob, 'delete from public.calendrier', 'rien');
+  perform pg_temp.essai('membre importe un calendrier', bob, 'select public.remplacer_calendrier(''[{"jour":"2026-01-01","texte":"x"}]'')', 'refus');
+  perform pg_temp.essai('visiteur importe un calendrier', null, 'select public.remplacer_calendrier(''[{"jour":"2026-01-01","texte":"x"}]'')', 'refus');
+  perform pg_temp.essai('admin importe une date fausse', adm, 'select public.remplacer_calendrier(''[{"jour":"2026-02-31","texte":"x"}]'')', 'refus');
+  if not exists (select 1 from public.calendrier where texte = 'Ancien') then raise exception 'ÉCHEC : import raté, ancien calendrier perdu'; end if;
+  perform pg_temp.essai('admin importe un calendrier', adm, 'select public.remplacer_calendrier(''[{"jour":"2026-01-01","texte":"Nouveau"},{"jour":"2026-01-02","texte":"Nouveau"}]'')', 'ok');
+  if (select count(*) from public.calendrier where jour >= '2026-01-01') <> 2 or not exists (select 1 from public.calendrier where texte = 'Autre année') then raise exception 'ÉCHEC : import du calendrier'; end if;
 
   -- Jeûne : chacun participe pour lui-même.
   perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');

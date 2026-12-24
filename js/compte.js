@@ -50,6 +50,7 @@ function toutAfficher() {
   afficherEvangelisation();
   afficherRetraites();
   afficherReunions();
+  afficherCalendrier();
   if (!$("#mData").hidden) afficherDonnees();
   if (ficheOuverte) membre(ficheOuverte) ? ouvrirFiche(ficheOuverte) : fermerTout();
 }

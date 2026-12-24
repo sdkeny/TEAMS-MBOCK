@@ -37,6 +37,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Modifier ou supprimer une action évangélique, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
 | Indiquer son importunité (nombre de fois prié) sur un sujet | | ✓ | ✓ | ✓ |
+| Ajouter des dates au calendrier de Fabrice, importer un fichier Excel | | | ✓ | ✓ |
 | Saisir les heures (durée × participants) et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
 | Nommer les administrateurs (4 au plus), supprimer un compte actif | | | | ✓ |

@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 18;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 19;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
@@ -28,8 +28,8 @@ const STATUTS = [
   { nom: "Rétrograde",     couleur: "var(--st-retrograde)" }
 ];
 const PARTI = "A quitté l'équipe";     // ce n'est pas un statut : la fiche porte une date de départ
-const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Actions évangéliques", retraites: "Retraites", reunions: "Réunions" };
-const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits", "assemblees", "importunites"];
+const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Actions évangéliques", retraites: "Retraites", reunions: "Réunions", calendrier: "Calendrier de Fabrice" };
+const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits", "assemblees", "importunites", "calendrier"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
 /* ======================= Outils ======================= */

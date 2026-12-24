@@ -24,6 +24,7 @@
   <symbol id="i-jeune" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 20h6"/><path d="M12 3v5M8.5 5v3M15.5 5v3"/></symbol>
   <symbol id="i-evangelisation" viewBox="0 0 24 24"><path d="M5 4v17"/><path d="M5 5h12l-2 3.5L17 12H5"/></symbol>
   <symbol id="i-retraites" viewBox="0 0 24 24"><path d="m3 20 9-15 9 15z"/><path d="m9 20 3-5 3 5"/></symbol>
+  <symbol id="i-calendrier" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/></symbol>
   <symbol id="i-reunions" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></symbol>
   <symbol id="i-reunions-off" viewBox="0 0 24 24"><path d="M10 6h2.5A2.5 2.5 0 0 1 15 8.5v2L21 7v10l-2.500-1.500M15 15.500a2.500 2.500 0 0 1-2.500 2.500h-7A2.500 2.500 0 0 1 3 15.500v-7A2.500 2.500 0 0 1 5 6M3 3l18 18"/></symbol>
   <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
@@ -168,6 +169,7 @@
       <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Actions<span class="nav-long"> évangéliques</span></span></button>
       <button class="navlink" type="button" data-view="retraites"><svg class="ico"><use href="#i-retraites"/></svg><span>Retraites</span></button>
       <button class="navlink" type="button" data-view="reunions"><svg class="ico"><use href="#i-reunions"/></svg><span>Réunions</span></button>
+      <button class="navlink" type="button" data-view="calendrier"><svg class="ico"><use href="#i-calendrier"/></svg><span>Calendrier<span class="nav-long"> Fabrice</span></span></button>
     </nav>
     <div class="presence" id="presence">
       <button class="presence-btn" id="presenceBtn" type="button" aria-expanded="false" aria-controls="presencePop">
@@ -463,6 +465,35 @@
     <section id="reunionsPassees" hidden><h2 class="titre-liste">Passées</h2><div id="reunionPasse"></div></section>
   </section>
 
+  <!-- ======================= CALENDRIER ======================= -->
+  <section class="view" data-page="calendrier" hidden>
+    <div class="view-head">
+      <div class="grow"><h1>Calendrier de Fabrice</h1><p>Où Fabrice MBOCK sera, mois par mois.</p></div>
+      <button class="btn admin-only" type="button" id="btnCalFichier"><svg class="ico"><use href="#i-importer"/></svg>Importer un fichier</button>
+      <input type="file" id="calFichier" aria-label="Fichier Excel du calendrier" accept=".xlsx" hidden>
+      <button class="btn primary admin-only" type="button" id="btnDate"><svg class="ico"><use href="#i-plus"/></svg>Ajouter une date</button>
+    </div>
+    <section class="panel" id="calProchain" hidden>
+      <div class="panel-head"><h2>Prochainement</h2></div>
+      <ul class="cal-suite" id="calSuite"></ul>
+    </section>
+    <div class="cal-barre">
+      <div class="cal-an"><button class="btn icon" type="button" id="calMoins" aria-label="Année précédente"><svg class="ico cal-g"><use href="#i-chevron"/></svg></button><b id="calAnnee"></b><button class="btn icon" type="button" id="calPlus" aria-label="Année suivante"><svg class="ico cal-d"><use href="#i-chevron"/></svg></button></div>
+      <div class="cal-mois" id="calMois" role="group" aria-label="Choisir un mois"></div>
+    </div>
+    <div class="grid-prier">
+      <section class="panel cal-panneau">
+        <div class="panel-head"><h2 id="calTitre" aria-live="polite"></h2>
+          <div class="cal-nav"><button class="btn sm" type="button" id="calAuj">Aujourd'hui</button><button class="btn icon" type="button" id="calPrec" aria-label="Mois précédent"><svg class="ico cal-g"><use href="#i-chevron"/></svg></button><button class="btn icon" type="button" id="calSuiv" aria-label="Mois suivant"><svg class="ico cal-d"><use href="#i-chevron"/></svg></button></div></div>
+        <div class="cal-grille" id="calGrille" aria-hidden="true"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Dans le mois</h2></div>
+        <ul class="cal-liste" id="calListe"></ul>
+      </section>
+    </div>
+  </section>
+
   <footer class="pied">
     <span>TEAMS MBOCK · espace réservé à l'équipe</span>
     <button class="lien" type="button" data-action="rgpd">Données personnelles</button>
@@ -585,6 +616,24 @@
       <label class="inp"><span>Date de fin</span><input name="fin" type="date" required></label>
       <label class="inp full"><span>Nombre de jeûnes</span><input name="nombre" type="number" min="1" max="366" step="1" inputmode="numeric" required placeholder="ex. 21"></label>
       <label class="inp full"><span>Sujets de prière (facultatif)</span><textarea name="note" maxlength="4000"></textarea></label>
+    </div>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
+    </div>
+  </form>
+</div>
+
+<!-- ======================= Date du calendrier ======================= -->
+<div class="modal" id="mDate" role="dialog" aria-modal="true" aria-labelledby="mDateT" hidden>
+  <h2 id="mDateT">Ajouter une date</h2>
+  <form id="dateForm">
+    <div class="form-grid">
+      <label class="inp full"><span>Ce qui est prévu</span><input name="texte" required maxlength="200" autocomplete="off" placeholder="ex. JEV Lyon"></label>
+      <label class="inp"><span>Du</span><input name="debut" type="date" required></label>
+      <label class="inp"><span>Au (vide : un seul jour)</span><input name="fin" type="date"></label>
+      <p class="consigne full">Visible par tous les membres de l'équipe.</p>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
@@ -872,6 +921,7 @@
 <script src="monde.js"></script>
 <script src="js/noyau.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/calendrier.js"></script>
 <script src="js/visio.js"></script>
 <script src="js/compte.js"></script>
 </body>

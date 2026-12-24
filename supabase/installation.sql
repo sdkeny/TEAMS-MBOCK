@@ -272,6 +272,17 @@ create table if not exists public.importunites (
 );
 create index if not exists idx_importunites_priere on public.importunites (priere_id);
 
+-- Calendrier de Fabrice MBOCK : une ligne par jour. Seuls les administrateurs l'écrivent.
+create table if not exists public.calendrier (
+  id             uuid primary key default gen_random_uuid(),
+  jour           date not null,
+  texte          text not null check (trim(texte) <> '' and length(texte) <= 200),
+  ajoute_par     text not null,
+  ajoute_par_id  uuid references auth.users on delete set null,
+  cree_le        timestamptz not null default now()
+);
+create index if not exists idx_calendrier_jour on public.calendrier (jour);
+
 -- Paramètres d'équipe (clé / valeur).
 create table if not exists public.parametres (
   id      uuid primary key default gen_random_uuid(),
@@ -296,7 +307,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 18 $$;
+returns integer language sql stable set search_path = '' as $$ select 19 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -338,6 +349,22 @@ begin
     select id into trouvee from public.assemblees where id::text = infos->>'assemblee_id';
   end if;
   return trouvee;
+end;
+$$;
+
+-- Import d'un fichier : remplace en une fois les années qu'il contient, ou rien.
+create or replace function public.remplacer_calendrier(lignes jsonb)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  if not public.est_admin() then raise exception 'Réservé aux administrateurs.'; end if;
+  if jsonb_typeof(lignes) is distinct from 'array' or jsonb_array_length(lignes) not between 1 and 3000 then raise exception 'Calendrier vide ou trop long.'; end if;
+  delete from public.calendrier c
+   where extract(year from c.jour) in (select extract(year from (x->>'jour')::date) from jsonb_array_elements(lignes) x);
+  insert into public.calendrier (jour, texte, ajoute_par, ajoute_par_id)
+  select (x->>'jour')::date, trim(x->>'texte'), (select nom from public.profils where id = auth.uid()), auth.uid() from jsonb_array_elements(lignes) x;
+  get diagnostics n = row_count;
+  return n;
 end;
 $$;
 
@@ -525,7 +552,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','assemblees','passages','sorties','retraites','reunions','temps_jeune'] loop
+  foreach t in array array['membres','assemblees','passages','sorties','retraites','reunions','temps_jeune','calendrier'] loop
     execute format('drop trigger if exists a_signer on public.%I', t);
     execute format('create trigger a_signer before insert or update on public.%I for each row execute function public.signer(''ajoute_par'')', t);
   end loop;
@@ -735,7 +762,7 @@ begin
     raise exception 'Réservé aux administrateurs.';
   end if;
   perform set_config('mbock.import', 'oui', true);
-  foreach t in array array['villes','assemblees','membres','commentaires','prieres','importunites','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits'] loop
+  foreach t in array array['villes','assemblees','membres','commentaires','prieres','importunites','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits','calendrier'] loop
     if jsonb_typeof(donnees->t) is distinct from 'array' then continue; end if;
     for ligne in select * from jsonb_array_elements(donnees->t) loop
       foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id','compte_id'] loop
@@ -773,12 +800,12 @@ grant usage on schema public to anon, authenticated;
 revoke all on
   public.profils, public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites, public.calendrier
   from anon, authenticated;
 grant select, insert, update, delete on
   public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites, public.calendrier
   to authenticated;
 grant select, update (nom, role) on public.profils to authenticated;
 
@@ -788,12 +815,12 @@ revoke all on function
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text),
   public.rejoindre_visio(uuid), public.base64url(bytea),
-  public.assemblee_declaree(jsonb, text, uuid, text), public.assemblees_inscription()
+  public.assemblee_declaree(jsonb, text, uuid, text), public.assemblees_inscription(), public.remplacer_calendrier(jsonb)
   from public, anon, authenticated;
 grant execute on function
   public.est_valide(), public.est_admin(), public.est_super(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
-  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb), public.rejoindre_visio(uuid)
+  public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb), public.rejoindre_visio(uuid), public.remplacer_calendrier(jsonb)
   to authenticated;
 grant execute on function public.version_base(), public.assemblees_inscription() to anon, authenticated;
 
@@ -805,7 +832,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites','calendrier'] loop
     execute format('alter table public.%I enable row level security', t);
     -- Tout compte validé peut lire toutes les tables.
     execute format('drop policy if exists %I on public.%I', t || '_lecture', t);
@@ -913,6 +940,9 @@ create policy objectifs_admin on public.objectifs for all to authenticated
 drop policy if exists heures_admin on public.priere_heures;
 create policy heures_admin on public.priere_heures for all to authenticated
   using ((select public.est_admin())) with check ((select public.est_admin()));
+drop policy if exists calendrier_admin on public.calendrier;
+create policy calendrier_admin on public.calendrier for all to authenticated
+  using ((select public.est_admin())) with check ((select public.est_admin()));
 drop policy if exists parametres_admin on public.parametres;
 create policy parametres_admin on public.parametres for all to authenticated
   using ((select public.est_admin())) with check ((select public.est_admin()));
@@ -925,7 +955,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites','calendrier'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception
