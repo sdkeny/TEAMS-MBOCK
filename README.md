@@ -36,6 +36,7 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
 | Modifier ou supprimer une action évangélique, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
+| Fixer l'objectif d'importunité d'un sujet, en nombre de fois | | l'auteur du sujet | ✓ | ✓ |
 | Indiquer son importunité (nombre de fois prié et temps passé) sur un sujet | | ✓ | ✓ | ✓ |
 | Ajouter des dates au calendrier de Fabrice, importer un fichier Excel | | | ✓ | ✓ |
 | Saisir les heures (durée × participants) et les objectifs de prière | | | ✓ | ✓ |

@@ -261,6 +261,9 @@ alter table public.priere_heures add column if not exists fin_le   timestamptz;
 -- « heures » est la durée ; le total prié est la durée multipliée par les participants.
 alter table public.priere_heures add column if not exists participants integer not null default 1 check (participants between 1 and 100000);
 
+-- Objectif d'importunité d'un sujet, en nombre de fois. Vide : pas d'objectif.
+alter table public.prieres add column if not exists importunite_cible integer check (importunite_cible between 1 and 10000000);
+
 -- Importunité : combien de fois chacun a prié pour un sujet. Les nombres s'additionnent.
 create table if not exists public.importunites (
   id         uuid primary key default gen_random_uuid(),
@@ -312,7 +315,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 20 $$;
+returns integer language sql stable set search_path = '' as $$ select 21 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;

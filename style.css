@@ -518,6 +518,16 @@ thead th { color: var(--muted); }
 .imp:hover { border-color: var(--brand); color: var(--brand); }
 .imp b { font-variant-numeric: tabular-nums; }
 .imp .ico { width: 14px; height: 14px; }
+.imp-cible { margin-top: 9px; max-width: 420px; padding: 0; border: 0; }
+.imp-cible .bar { height: 7px; margin: 0; }
+.imp-cible .obj-sous { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.imp-objectif { margin-bottom: 18px; padding: 13px 16px; border-radius: var(--r); background: var(--plane); border: 1px solid var(--border); }
+.imp-objectif .bar { background: var(--surface-2); }
+.imp-objectif .imp-cible { max-width: none; }
+.imp-obj-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.imp-obj-tete b { font-weight: 600; }
+#impCibleForm { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: end; margin-top: 12px; }
+#impCibleForm .consigne, #impCibleForm .err { grid-column: 1 / -1; margin: 0; }
 .imp-temps { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
 .imp-temps legend { padding: 0; margin-bottom: 6px; font-weight: 550; font-size: 14px; }
 .imp-sujet { margin-bottom: 14px; color: var(--ink-2); overflow-wrap: anywhere; }

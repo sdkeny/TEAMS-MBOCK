@@ -840,6 +840,19 @@ const importunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id
 const tempsImportunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "minutes");
 /* « 20 fois · 1 h 30 », sans la partie restée vide. */
 const libelleImportunite = (fois, min) => [fois || !min ? `${nombre(fois)} fois` : "", min ? fmtDuree(min) : ""].filter(Boolean).join(" · ");
+/* « 120 / 1 000 fois · 1 h 30 » quand un objectif est fixé. */
+function resumeImportunite(p) {
+  const fois = importunite(p.id), min = tempsImportunite(p.id);
+  return p.importunite_cible ? `${nombre(fois)} / ${nombre(p.importunite_cible)} fois${min ? ` · ${fmtDuree(min)}` : ""}` : libelleImportunite(fois, min);
+}
+function avancementImportunite(p) {
+  const cible = p.importunite_cible, fois = importunite(p.id);
+  if (!cible) return null;
+  const pct = Math.min(100, fois / cible * 100), atteint = fois >= cible;
+  return h("div", { class: "imp-cible obj" + (atteint ? " reached" : "") },
+    h("div", { class: "bar", role: "progressbar", "aria-label": "Objectif d'importunité", "aria-valuenow": Math.floor(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: `width:${pct}%` })),
+    h("span", { class: "obj-sous" }, atteint ? "Objectif atteint" : `${Math.floor(pct)} % · encore ${nombre(cible - fois)} fois`));
+}
 /* Total prié : durée × participants. */
 const heuresPriees = x => Number(x.heures) * (x.participants || 1);
 /* Total global : les temps de prière et le temps d'importunité, chacun à sa date. */
@@ -850,7 +863,8 @@ let sujetImportunite = null;
 function ouvrirImportunite(p) {
   sujetImportunite = p.id;
   $("#impForm").reset();
-  $("#impForm .err").textContent = "";
+  $("#impForm .err").textContent = $("#impCibleForm .err").textContent = "";
+  voirCible(false);
   afficherImportunite();
   ouvrirModal("mImportunite", "#impForm [name=nombre]");
 }
@@ -859,10 +873,33 @@ function afficherImportunite() {
   if (!p) return;
   const l = ETAT.importunites.filter(x => x.priere_id === p.id).sort(recent("cree_le"));
   $("#impSujet").textContent = p.texte;
+  const maitre = peutCorriger(p.auteur_id), cible = p.importunite_cible;
+  $("#impObjectif").hidden = !cible && !maitre;
+  $("#impObjectifTxt").textContent = cible ? `Objectif : ${nombre(cible)} fois` : "Aucun objectif fixé";
+  $("#impAvance").replaceChildren(avancementImportunite(p) || "");
+  $("#btnCible").hidden = !maitre || !$("#impCibleForm").hidden;
+  $("#btnCible").textContent = cible ? "Modifier" : "Fixer un objectif";
   $("#impTotal").textContent = l.length ? `Total : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
   $("#impListe").replaceChildren(...l.map(x => h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("b", null, libelleImportunite(x.nombre, x.minutes || 0)), h("span", { class: "grow" }, x.auteur),
     peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${libelleImportunite(x.nombre, x.minutes || 0)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
 }
+function voirCible(oui) {
+  const f = $("#impCibleForm");
+  f.hidden = !oui;
+  $("#btnCible").hidden = oui;
+  f.reset();            // un objectif enregistré n'est plus une saisie à protéger
+  if (oui) { f.cible.value = ETAT.prieres.find(x => x.id === sujetImportunite)?.importunite_cible || ""; f.cible.focus(); }
+}
+$("#btnCible").addEventListener("click", () => voirCible(true));
+$("#impCibleForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, err = $(".err", f), n = entier(f.cible.value);
+  err.textContent = "";
+  if (!await ecrire(e.submitter, () => sb.from("prieres").update({ importunite_cible: n || null }).eq("id", sujetImportunite), ["prieres"], err)) return;
+  voirCible(false);
+  afficherImportunite();
+  toast(n ? `Objectif : ${nombre(n)} fois.` : "Objectif retiré.");
+});
 $("#impForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, nb = entier(f.nombre.value), minutes = entier(f.heures.value) * 60 + entier(f.minutes.value), id = sujetImportunite;
@@ -879,7 +916,8 @@ function lignePriere(p, m) {
     h("div", { class: "body" }, h("div", { class: "txt" }, p.texte),
       h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : "Toute l'équipe · ",
         `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
-      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, libelleImportunite(importunite(p.id), tempsImportunite(p.id))), fait ? null : ico("plus"))),
+      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${resumeImportunite(p)}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, resumeImportunite(p)), fait ? null : ico("plus")),
+      avancementImportunite(p)),
     h("div", { class: "act" }, bEx, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
       if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
     }) : null));
@@ -995,7 +1033,7 @@ $("#prForm").addEventListener("submit", async e => {
     if (trouves.length > 1) { err.textContent = "Plusieurs personnes portent ce nom : choisissez celle de la bonne ville dans la liste."; return; }
     membre_id = trouves[0].id;
   }
-  if (await ecrire(e.submitter, () => sb.from("prieres").insert({ membre_id, texte, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }), ["prieres"], err)) f.reset();
+  if (await ecrire(e.submitter, () => sb.from("prieres").insert({ membre_id, texte, importunite_cible: entier(f.cible.value) || null, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }), ["prieres"], err)) f.reset();
 });
 
 $("#objForm").addEventListener("submit", async e => {

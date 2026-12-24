@@ -320,7 +320,7 @@ function exporterFiche(m) {
     villes_precedentes: passagesDe(m.id).map(p => ({ ville: p.ville, annee_debut: p.annee_debut, fin_le: p.fin_le })),
     jeunes: m.compte_id ? ETAT.jeune_inscrits.filter(x => x.auteur_id === m.compte_id).map(x => [x, ETAT.temps_jeune.find(j => j.id === x.jeune_id)]).filter(x => x[1]).map(([x, j]) => ({ titre: j.titre, date_debut: j.date_debut, etat: x.etat, partiels: x.partiels, complets: x.complets })) : [],
     commentaires: commentairesDe(m.id).map(c => ({ date: c.cree_le, auteur: c.auteur, texte: c.texte })),
-    prieres: prieresDe(m.id).map(p => ({ confie_le: p.confie_le, texte: p.texte, exauce_le: p.exauce_le, importunite: importunite(p.id), importunite_minutes: tempsImportunite(p.id) })) }, null, 2), "application/json");
+    prieres: prieresDe(m.id).map(p => ({ confie_le: p.confie_le, texte: p.texte, exauce_le: p.exauce_le, importunite: importunite(p.id), importunite_minutes: tempsImportunite(p.id), importunite_objectif: p.importunite_cible || null })) }, null, 2), "application/json");
 }
 $("#btnImport").addEventListener("click", () => $("#fichierImport").click());
 $("#fichierImport").addEventListener("change", async e => {

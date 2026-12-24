@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 20;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 21;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
@@ -321,8 +321,8 @@ function fermerTout() {
 async function fermerSiPossible() {
   if (!$("#mQuestion").hidden) return repondre(null);
   if (!$("#mAssemblee").hidden && retourAssemblee) return revenirAssemblee();
-  const f = $$(".modal form").find(x => !x.closest(".modal").hidden);
-  if (f?.dataset.modifie && !await confirmer("Abandonner la saisie ?", "Ce que vous avez écrit dans ce formulaire sera perdu.", "Abandonner")) return;
+  const modifie = $$(".modal form").some(x => !x.closest(".modal").hidden && x.dataset.modifie);
+  if (modifie && !await confirmer("Abandonner la saisie ?", "Ce que vous avez écrit dans ce formulaire sera perdu.", "Abandonner")) return;
   fermerTout();
 }
 $$(".modal form").forEach(f => {

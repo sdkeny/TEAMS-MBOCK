@@ -337,10 +337,11 @@
     <div class="grid-prier" data-volet-prier="sujets">
       <section class="panel">
         <div class="panel-head"><h2>Importunité</h2></div>
-        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois, et combien de temps, vous avez prié pour chacun.</p>
+        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois, et combien de temps, vous avez prié pour chacun. L'objectif est facultatif.</p>
         <form class="line-form" id="prForm">
           <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
           <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
+          <input name="cible" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="Objectif (fois)" aria-label="Objectif d'importunité, en nombre de fois, facultatif">
           <button class="btn primary" type="submit">Ajouter</button>
         </form>
         <div class="err" role="alert"></div>
@@ -678,6 +679,16 @@
 <div class="modal" id="mImportunite" role="dialog" aria-modal="true" aria-labelledby="mImportuniteT" hidden>
   <h2 id="mImportuniteT">Importunité</h2>
   <p class="imp-sujet" id="impSujet"></p>
+  <div class="imp-objectif" id="impObjectif">
+    <div class="imp-obj-tete"><b id="impObjectifTxt"></b><button class="lien" type="button" id="btnCible">Fixer un objectif</button></div>
+    <div id="impAvance"></div>
+    <form id="impCibleForm" hidden>
+      <label class="inp"><span>Nombre de fois à atteindre, tous ensemble</span><input name="cible" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="ex. 1000"></label>
+      <button class="btn" type="submit">Enregistrer</button>
+      <p class="consigne">Laissez vide pour retirer l'objectif.</p>
+      <div class="err" role="alert"></div>
+    </form>
+  </div>
   <form id="impForm">
     <label class="inp"><span>Combien de fois avez-vous prié pour ce sujet ?</span><input name="nombre" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 20"></label>
     <fieldset class="imp-temps"><legend>Combien de temps y avez-vous passé ?</legend>

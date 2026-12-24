@@ -155,6 +155,9 @@ begin
   perform pg_temp.essai('ajouter ses importunités', bob, format('insert into public.importunites (priere_id, nombre, auteur, auteur_id) select id, 25, ''Alice Test'', %L from public.prieres where texte = ''Sujet importunité''', ali), 'ok');
   if not exists (select 1 from public.importunites where nombre = 25 and auteur_id = bob) then raise exception 'ÉCHEC : importunité mal signée'; end if;
   perform pg_temp.essai('nombre nul', bob, 'insert into public.importunites (priere_id, nombre, auteur) select id, 0, ''x'' from public.prieres where texte = ''Sujet importunité''', 'refus');
+  perform pg_temp.essai('objectif d''importunité', ali, 'update public.prieres set importunite_cible = 1000 where texte = ''Sujet importunité''', 'ok');
+  perform pg_temp.essai('objectif nul', ali, 'update public.prieres set importunite_cible = 0 where texte = ''Sujet importunité''', 'refus');
+  perform pg_temp.essai('compte en attente fixe un objectif', att, 'update public.prieres set importunite_cible = 5', 'rien');
   perform pg_temp.essai('temps seul', bob, 'insert into public.importunites (priere_id, nombre, minutes, auteur) select id, 0, 90, ''x'' from public.prieres where texte = ''Sujet importunité''', 'ok');
   perform pg_temp.essai('temps négatif', bob, 'insert into public.importunites (priere_id, nombre, minutes, auteur) select id, 5, -1, ''x'' from public.prieres where texte = ''Sujet importunité''', 'refus');
   perform pg_temp.essai('compte en attente ajoute', att, format('insert into public.importunites (priere_id, nombre, auteur) values (%L, 5, ''x'')', (select id from public.prieres where texte = 'Sujet importunité')), 'refus');
