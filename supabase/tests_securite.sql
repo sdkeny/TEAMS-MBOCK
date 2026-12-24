@@ -60,11 +60,13 @@ begin
   insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (jeune, 'Alice Test', ali);
   insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values ('Maison Test', 'Lyon', 'Alice Test', ali) returning id into asm;
   insert into public.objectifs (nom) values ('x');
+  insert into public.prieres (texte, auteur, auteur_id) values ('Sujet importunité', 'Alice Test', ali);
+  insert into public.importunites (priere_id, nombre, auteur, auteur_id) select id, 40, 'Alice Test', ali from public.prieres where texte = 'Sujet importunité';
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
   -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
-  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees'] loop
+  foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
     perform pg_temp.essai('membre lit ' || t, ali, format('select 1 from public.%I', t), 'ok');
@@ -144,6 +146,17 @@ begin
   perform pg_temp.essai('choisir une assemblée, dirigeant', bob, format('update public.membres set assemblee_id = %L, statut = ''Dirigeant d''''assemblée'' where id = %L', asm, fiche), 'ok');
   perform pg_temp.essai('admin supprime une assemblée', adm, format('delete from public.assemblees where id = %L', asm), 'ok');
   if not exists (select 1 from public.membres where id = fiche and assemblee_id is null) then raise exception 'ÉCHEC : fiche perdue avec son assemblée'; end if;
+
+  -- Importunité : chacun ajoute les siennes, au nom de personne d'autre.
+  perform pg_temp.essai('ajouter ses importunités', bob, format('insert into public.importunites (priere_id, nombre, auteur, auteur_id) select id, 25, ''Alice Test'', %L from public.prieres where texte = ''Sujet importunité''', ali), 'ok');
+  if not exists (select 1 from public.importunites where nombre = 25 and auteur_id = bob) then raise exception 'ÉCHEC : importunité mal signée'; end if;
+  perform pg_temp.essai('nombre nul', bob, 'insert into public.importunites (priere_id, nombre, auteur) select id, 0, ''x'' from public.prieres where texte = ''Sujet importunité''', 'refus');
+  perform pg_temp.essai('compte en attente ajoute', att, format('insert into public.importunites (priere_id, nombre, auteur) values (%L, 5, ''x'')', (select id from public.prieres where texte = 'Sujet importunité')), 'refus');
+  perform pg_temp.essai('modifier celles d''un autre', bob, 'update public.importunites set nombre = 1 where nombre = 40', 'rien');
+  perform pg_temp.essai('supprimer celles d''un autre', bob, 'delete from public.importunites where nombre = 40', 'rien');
+  perform pg_temp.essai('supprimer les siennes', bob, 'delete from public.importunites where nombre = 25', 'ok');
+  perform pg_temp.essai('admin saisit des participants', adm, 'insert into public.priere_heures (heures, participants, auteur) values (2, 10, ''x'')', 'ok');
+  perform pg_temp.essai('zéro participant', adm, 'insert into public.priere_heures (heures, participants, auteur) values (2, 0, ''x'')', 'refus');
 
   -- Jeûne : chacun participe pour lui-même.
   perform pg_temp.essai('participer au jeûne', bob, format('insert into public.jeune_inscrits (jeune_id, auteur, auteur_id) values (%L, ''Alice Test'', %L)', jeune, ali), 'ok');

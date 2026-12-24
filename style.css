@@ -420,6 +420,13 @@ thead th { color: var(--muted); }
 .pl-who { font-size: 13px; color: var(--muted); }
 .act { flex: none; max-width: 100%; display: flex; gap: 6px; align-items: center; }
 .adm-row .act { flex-wrap: wrap; }
+.imp { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; margin-top: 5px; padding: 3px 11px; border: 1px solid var(--champ); border-radius: 999px; background: none; color: var(--ink-2); font-size: 13.5px; }
+.imp:hover { border-color: var(--brand); color: var(--brand); }
+.imp b { font-variant-numeric: tabular-nums; }
+.imp .ico { width: 14px; height: 14px; }
+.imp-sujet { margin-bottom: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.imp-total { margin-top: 14px; font-size: 14px; font-weight: 550; }
+.imp-liste { max-height: 230px; overflow-y: auto; }
 .line-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .line-form input { flex: 1 1 150px; width: auto; min-width: 0; }
 .line-form input[type="number"] { flex: 0 1 140px; }

@@ -248,6 +248,19 @@ create table if not exists public.priere_heures (
 -- Instants réels de début et de fin : affichés à l'heure locale de chacun.
 alter table public.priere_heures add column if not exists debut_le timestamptz;
 alter table public.priere_heures add column if not exists fin_le   timestamptz;
+-- « heures » est la durée ; le total prié est la durée multipliée par les participants.
+alter table public.priere_heures add column if not exists participants integer not null default 1 check (participants between 1 and 100000);
+
+-- Importunité : combien de fois chacun a prié pour un sujet. Les nombres s'additionnent.
+create table if not exists public.importunites (
+  id         uuid primary key default gen_random_uuid(),
+  priere_id  uuid not null references public.prieres on delete cascade,
+  nombre     integer not null check (nombre between 1 and 100000),
+  auteur     text not null,
+  auteur_id  uuid references auth.users on delete set null,
+  cree_le    timestamptz not null default now()
+);
+create index if not exists idx_importunites_priere on public.importunites (priere_id);
 
 -- Paramètres d'équipe (clé / valeur).
 create table if not exists public.parametres (
@@ -273,7 +286,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 16 $$;
+returns integer language sql stable set search_path = '' as $$ select 17 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -506,7 +519,7 @@ begin
     execute format('drop trigger if exists a_signer on public.%I', t);
     execute format('create trigger a_signer before insert or update on public.%I for each row execute function public.signer(''ajoute_par'')', t);
   end loop;
-  foreach t in array array['commentaires','prieres','priere_heures','jeune_inscrits'] loop
+  foreach t in array array['commentaires','prieres','priere_heures','jeune_inscrits','importunites'] loop
     execute format('drop trigger if exists a_signer on public.%I', t);
     execute format('create trigger a_signer before insert or update on public.%I for each row execute function public.signer(''auteur'')', t);
   end loop;
@@ -712,7 +725,7 @@ begin
     raise exception 'Réservé aux administrateurs.';
   end if;
   perform set_config('mbock.import', 'oui', true);
-  foreach t in array array['villes','assemblees','membres','commentaires','prieres','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits'] loop
+  foreach t in array array['villes','assemblees','membres','commentaires','prieres','importunites','sorties','retraites','objectifs','priere_heures','reunions','passages','temps_jeune','jeune_inscrits'] loop
     if jsonb_typeof(donnees->t) is distinct from 'array' then continue; end if;
     for ligne in select * from jsonb_array_elements(donnees->t) loop
       foreach cle in array array['ajoute_par_id','auteur_id','cree_par_id','compte_id'] loop
@@ -750,12 +763,12 @@ grant usage on schema public to anon, authenticated;
 revoke all on
   public.profils, public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites
   from anon, authenticated;
 grant select, insert, update, delete on
   public.villes, public.membres, public.commentaires, public.prieres,
   public.sorties, public.retraites, public.reunions, public.objectifs, public.priere_heures, public.parametres,
-  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees
+  public.passages, public.temps_jeune, public.jeune_inscrits, public.assemblees, public.importunites
   to authenticated;
 grant select, update (nom, role) on public.profils to authenticated;
 
@@ -782,7 +795,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits','assemblees'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
     execute format('alter table public.%I enable row level security', t);
     -- Tout compte validé peut lire toutes les tables.
     execute format('drop policy if exists %I on public.%I', t || '_lecture', t);
@@ -812,7 +825,7 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','assemblees','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits'] loop
+  foreach t in array array['membres','assemblees','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits','importunites'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
   end loop;
@@ -879,6 +892,10 @@ drop policy if exists jeune_inscrits_suppr on public.jeune_inscrits;
 create policy jeune_inscrits_suppr on public.jeune_inscrits for delete to authenticated
   using ((select public.est_valide()) and (auteur_id = auth.uid() or (select public.est_admin())));
 
+drop policy if exists importunites_suppr on public.importunites;
+create policy importunites_suppr on public.importunites for delete to authenticated
+  using ((select public.est_valide()) and (auteur_id = auth.uid() or (select public.est_admin())));
+
 -- Objectifs, heures de prière et paramètres : écriture réservée aux administrateurs.
 drop policy if exists objectifs_admin on public.objectifs;
 create policy objectifs_admin on public.objectifs for all to authenticated
@@ -898,7 +915,7 @@ declare t text;
 begin
   foreach t in array array['profils','villes','membres','commentaires','prieres',
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
-                           'passages','temps_jeune','jeune_inscrits','assemblees'] loop
+                           'passages','temps_jeune','jeune_inscrits','assemblees','importunites'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception

@@ -36,7 +36,8 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
 | Modifier ou supprimer une sortie, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
-| Saisir les heures et les objectifs de prière | | | ✓ | ✓ |
+| Indiquer son importunité (nombre de fois prié) sur un sujet | | ✓ | ✓ | ✓ |
+| Saisir les heures (durée × participants) et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
 | Nommer les administrateurs (4 au plus), supprimer un compte actif | | | | ✓ |
 

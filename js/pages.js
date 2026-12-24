@@ -810,13 +810,44 @@ $("#passageForm").addEventListener("submit", async e => {
 });
 
 /* ======================= Prier ======================= */
+const importunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "nombre");
+/* Total prié : durée × participants. */
+const heuresPriees = x => Number(x.heures) * (x.participants || 1);
+const sommeHeures = l => l.reduce((t, x) => t + heuresPriees(x), 0);
+let sujetImportunite = null;
+function ouvrirImportunite(p) {
+  sujetImportunite = p.id;
+  $("#impForm").reset();
+  $("#impForm .err").textContent = "";
+  afficherImportunite();
+  ouvrirModal("mImportunite", "#impForm [name=nombre]");
+}
+function afficherImportunite() {
+  const p = ETAT.prieres.find(x => x.id === sujetImportunite);
+  if (!p) return;
+  const l = ETAT.importunites.filter(x => x.priere_id === p.id).sort(recent("cree_le"));
+  $("#impSujet").textContent = p.texte;
+  $("#impTotal").textContent = l.length ? `Total : ${nombre(importunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
+  $("#impListe").replaceChildren(...l.map(x => h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("b", null, nombre(x.nombre)), h("span", { class: "grow" }, x.auteur),
+    peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${nombre(x.nombre)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
+}
+$("#impForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, nb = entier(f.nombre.value), id = sujetImportunite;
+  if (!nb) { $(".err", f).textContent = "Indiquez un nombre."; return; }
+  if (!await ecrire(e.submitter, () => sb.from("importunites").insert({ priere_id: id, nombre: nb, auteur: moi.nom, auteur_id: moi.id }), ["importunites"], $(".err", f))) return;
+  f.reset();
+  fermerTout();
+  toast(`Importunité ajoutée : ${nombre(nb)}. Total : ${nombre(importunite(id))}.`);
+});
 function lignePriere(p, m) {
   const fait = !!p.exauce;
   const bEx = bouton(fait ? "Rouvrir" : "Exaucé", "sm", () => ecrire(bEx, () => sb.from("prieres").update({ exauce: !fait, exauce_le: fait ? null : aujourdhui() }).eq("id", p.id), ["prieres"]));
   return h("div", { class: "pray-line" + (fait ? " done" : "") },
     h("div", { class: "body" }, h("div", { class: "txt" }, p.texte),
       h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : "Toute l'équipe · ",
-        `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : "")),
+        `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
+      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${nombre(importunite(p.id))}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, nombre(importunite(p.id))), fait ? null : ico("plus"))),
     h("div", { class: "act" }, bEx, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
       if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
     }) : null));
@@ -826,25 +857,27 @@ function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
   const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures;
   kpis("#kpiPrier", [
-    ["Sujets en cours", enCours.length, equipe ? `dont ${equipe} pour toute l'équipe` : "confiés par des personnes suivies"],
+    ["Importunité", somme(ETAT.importunites, "nombre"), pluriel(enCours.length, "sujet en cours", "sujets en cours") + (equipe ? `, dont ${equipe} pour toute l'équipe` : "")],
     ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"],
-    ["Heures de prière", fmtH(somme(heures, "heures")), pluriel(heures.length, "temps de prière", "temps de prière")],
-    ["Heures ce mois-ci", fmtH(somme(heures.filter(x => jour(x.date_priere).slice(0, 7) === moisCourant()), "heures")), new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })]
+    ["Heures de prière", fmtH(sommeHeures(heures)), `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
+    ["Heures ce mois-ci", fmtH(sommeHeures(heures.filter(x => jour(x.date_priere).slice(0, 7) === moisCourant()))), new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })]
   ]);
   $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet en cours.")]));
   $("#prayDone").replaceChildren(...(exauces.length ? exauces.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet exaucé pour l'instant.")]));
 
+  if (!$("#mImportunite").hidden) afficherImportunite();
+
   const objs = ETAT.objectifs.slice().sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || "")), parObj = new Map();
-  heures.forEach(x => parObj.set(x.objectif_id || "", (parObj.get(x.objectif_id || "") || 0) + Number(x.heures)));
+  heures.forEach(x => parObj.set(x.objectif_id || "", (parObj.get(x.objectif_id || "") || 0) + heuresPriees(x)));
   options($("#heureObjectif"), [["Sans objectif", ""], ...objs.map(o => [o.nom, o.id])]);
   $("#objList").replaceChildren(...(objs.length ? objs.map(o => carteObjectif(o, parObj.get(o.id) || 0)) : [h("div", { class: "muted-line" }, "Aucun objectif pour l'instant.")]));
 
   const derniers = heures.slice().sort((a, b) => recent("date_priere")(a, b) || recent("cree_le")(a, b)).slice(0, 12);
   $("#heureJournal").replaceChildren(...(derniers.length ? derniers.map(x => h("li", null,
-    h("span", { class: "j-date" }, fmtCourt(x.date_priere)), h("b", null, `${fmtH(Number(x.heures))} h`),
-    h("span", { class: "grow" }, [x.debut_le && x.fin_le ? `${fmtHeure(x.debut_le)} à ${fmtHeure(x.fin_le)}` : "", objs.find(o => o.id === x.objectif_id)?.nom || ""].filter(Boolean).join(" · ")),
+    h("span", { class: "j-date" }, fmtCourt(x.date_priere)), h("b", null, `${fmtH(heuresPriees(x))} h`),
+    h("span", { class: "grow" }, [`${pluriel(x.participants || 1, "participant")} × ${fmtH(Number(x.heures))} h`, x.debut_le && x.fin_le ? `${fmtHeure(x.debut_le)} à ${fmtHeure(x.fin_le)}` : "", objs.find(o => o.id === x.objectif_id)?.nom || ""].filter(Boolean).join(" · ")),
     suisAdmin() ? btnIcone("supprimer", "Supprimer ce temps de prière", async () => {
-      if (await confirmer("Supprimer ce temps de prière ?", `${fmtH(Number(x.heures))} h, le ${fmtDate(x.date_priere)}.`)) ecrire(null, () => sb.from("priere_heures").delete().eq("id", x.id), ["priere_heures"]);
+      if (await confirmer("Supprimer ce temps de prière ?", `${fmtH(heuresPriees(x))} h, le ${fmtDate(x.date_priere)}.`)) ecrire(null, () => sb.from("priere_heures").delete().eq("id", x.id), ["priere_heures"]);
     }) : null)) : [h("li", { class: "muted-line" }, "Aucun temps de prière enregistré.")]));
   $("#btnResetHeures").hidden = !suisAdmin() || !heures.length;
 }
@@ -884,13 +917,15 @@ $("#objForm").addEventListener("submit", async e => {
 const fHeure = $("#heureForm");
 fHeure.addEventListener("input", () => {
   const c = fHeure.debut.value && fHeure.fin.value ? creneau(fHeure.date.value || aujourdhui(), fHeure.debut.value, fHeure.fin.value) : null;
-  $("#heureLive").textContent = c && !fHeure.nb.value ? `Durée : ${fmtH(c.heures)} h${c.minuit ? ", jusqu'au lendemain" : ""}` : "";
+  const nb = parseFloat(fHeure.nb.value), duree = nb > 0 ? nb : c?.heures, gens = entier(fHeure.participants.value), nuit = !(nb > 0) && c?.minuit ? ", jusqu'au lendemain" : "";
+  $("#heureLive").textContent = !duree ? "" : gens ? `${fmtH(duree)} h × ${pluriel(gens, "participant")} = ${fmtH(duree * gens)} h de prière${nuit}` : `Durée : ${fmtH(duree)} h${nuit}`;
 });
 fHeure.addEventListener("submit", async e => {
   e.preventDefault();
   const err = $("#heureLive").nextElementSibling, nb = parseFloat(fHeure.nb.value), d = fHeure.debut.value, f = fHeure.fin.value;
-  const ligne = { date_priere: fHeure.date.value, objectif_id: fHeure.objectif.value || null, auteur: moi.nom, auteur_id: moi.id };
+  const ligne = { date_priere: fHeure.date.value, objectif_id: fHeure.objectif.value || null, participants: entier(fHeure.participants.value), auteur: moi.nom, auteur_id: moi.id };
   err.textContent = "";
+  if (!ligne.participants) { err.textContent = "Indiquez le nombre de participants."; return; }
   if (nb > 0) ligne.heures = nb;
   else if (d && f) {
     const c = creneau(ligne.date_priere, d, f);
@@ -898,7 +933,7 @@ fHeure.addEventListener("submit", async e => {
     Object.assign(ligne, { heures: Math.round(c.heures * 100) / 100, heure_debut: d, heure_fin: f, debut_le: c.debut.toISOString(), fin_le: c.fin.toISOString() });
   } else { err.textContent = "Indiquez une heure de début et de fin, ou un nombre d'heures."; return; }
   if (await ecrire(e.submitter, () => sb.from("priere_heures").insert(ligne), ["priere_heures"], err)) {
-    fHeure.nb.value = fHeure.debut.value = fHeure.fin.value = "";
+    fHeure.participants.value = fHeure.nb.value = fHeure.debut.value = fHeure.fin.value = "";
     $("#heureLive").textContent = "";
   }
 });

@@ -331,7 +331,8 @@
     <div class="grid-prier">
       <div>
         <section class="panel">
-          <div class="panel-head"><h2>Sujets en cours</h2></div>
+          <div class="panel-head"><h2>Importunité</h2></div>
+          <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois vous avez prié pour chacun.</p>
           <form class="line-form" id="prForm">
             <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
             <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
@@ -360,12 +361,14 @@
 
         <section class="panel">
           <div class="panel-head"><h2>Heures de prière</h2></div>
+          <p class="panel-sub">Total prié = durée × nombre de participants.</p>
           <form class="heure-form admin-only" id="heureForm">
             <label class="inp"><span>Date</span><input name="date" type="date" required></label>
+            <label class="inp"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
             <label class="inp"><span>Début</span><input name="debut" type="time"></label>
             <label class="inp"><span>Fin</span><input name="fin" type="time"></label>
-            <label class="inp"><span>ou nombre d'heures</span><input name="nb" type="number" min="0" max="500" step="0.25" inputmode="decimal"></label>
-            <label class="inp large"><span>Objectif</span><select name="objectif" id="heureObjectif"></select></label>
+            <label class="inp"><span>ou durée en heures</span><input name="nb" type="number" min="0" max="500" step="0.25" inputmode="decimal"></label>
+            <label class="inp"><span>Objectif</span><select name="objectif" id="heureObjectif"></select></label>
             <button class="btn primary" type="submit">Ajouter</button>
           </form>
           <div class="live-calc" id="heureLive" role="status"></div>
@@ -559,6 +562,23 @@
       <button class="btn primary" type="submit">Enregistrer</button>
     </div>
   </form>
+</div>
+
+<!-- ======================= Importunité ======================= -->
+<div class="modal" id="mImportunite" role="dialog" aria-modal="true" aria-labelledby="mImportuniteT" hidden>
+  <h2 id="mImportuniteT">Importunité</h2>
+  <p class="imp-sujet" id="impSujet"></p>
+  <form id="impForm">
+    <label class="inp"><span>Combien de fois avez-vous prié pour ce sujet ?</span><input name="nombre" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 20" required></label>
+    <p class="consigne">Ce nombre s'ajoute à ceux déjà indiqués.</p>
+    <div class="err" role="alert"></div>
+    <div class="modal-foot">
+      <button class="btn ghost" type="button" data-close>Annuler</button>
+      <button class="btn primary" type="submit">Ajouter</button>
+    </div>
+  </form>
+  <p class="imp-total" id="impTotal"></p>
+  <ul class="journal imp-liste" id="impListe"></ul>
 </div>
 
 <!-- ======================= Assemblée de maison ======================= -->
