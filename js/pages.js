@@ -818,7 +818,10 @@ const tempsImportunite = id => somme(ETAT.importunites.filter(x => x.priere_id =
 const libelleImportunite = (fois, min) => [fois || !min ? `${nombre(fois)} fois` : "", min ? fmtDuree(min) : ""].filter(Boolean).join(" · ");
 /* Total prié : durée × participants. */
 const heuresPriees = x => Number(x.heures) * (x.participants || 1);
-const sommeHeures = l => l.reduce((t, x) => t + heuresPriees(x), 0);
+/* Total global : les temps de prière et le temps d'importunité, chacun à sa date. */
+const tousLesTemps = () => [...ETAT.priere_heures.map(x => ({ date: jour(x.date_priere), h: heuresPriees(x) })),
+  ...ETAT.importunites.filter(x => x.minutes).map(x => ({ date: isoJour(new Date(x.cree_le)), h: x.minutes / 60 }))];
+const totalHeures = l => l.reduce((t, x) => t + x.h, 0);
 let sujetImportunite = null;
 function ouvrirImportunite(p) {
   sujetImportunite = p.id;
@@ -874,12 +877,12 @@ $$("[data-goto=prier]").forEach(b => b.addEventListener("click", () => ouvrirOng
 
 function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
-  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes");
+  const equipe = enCours.filter(p => !p.membre_id).length, heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes"), temps = tousLesTemps();
   kpis("#kpiPrier", [
+    ["Total global de prière", `${fmtH(totalHeures(temps))} h`, tempsPrie ? `${fmtH(totalHeures(temps) - tempsPrie / 60)} h de temps de prière + ${fmtDuree(tempsPrie)} d'importunité` : `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
+    ["Heures ce mois-ci", `${fmtH(totalHeures(temps.filter(x => x.date.slice(0, 7) === moisCourant())))} h`, new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })],
     ["Importunité", somme(ETAT.importunites, "nombre"), (tempsPrie ? `fois, et ${fmtDuree(tempsPrie)} de prière · ` : "") + pluriel(enCours.length, "sujet en cours", "sujets en cours") + (equipe ? `, dont ${equipe} pour toute l'équipe` : "")],
-    ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"],
-    ["Heures de prière", fmtH(sommeHeures(heures)), `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
-    ["Heures ce mois-ci", fmtH(sommeHeures(heures.filter(x => jour(x.date_priere).slice(0, 7) === moisCourant()))), new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })]
+    ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"]
   ]);
   $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet en cours.")]));
   $("#prayDone").replaceChildren(...(exauces.length ? exauces.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet exaucé pour l'instant.")]));
@@ -910,7 +913,7 @@ function afficherPrier() {
 let tousObjectifs = false;
 const COURT = 6;
 function recapObjectifs(objs, parObj) {
-  const prie = o => parObj.get(o.id) || 0, sans = parObj.get("") || 0, total = [...parObj.values()].reduce((a, b) => a + b, 0);
+  const prie = o => parObj.get(o.id) || 0, sans = parObj.get("") || 0, imp = somme(ETAT.importunites, "minutes"), total = totalHeures(tousLesTemps());
   const tries = objs.slice().sort((a, b) => prie(b) - prie(a) || alpha(a.nom, b.nom));
   const ligne = o => {
     const heures = prie(o), cible = Number(o.cible) || 0, pct = cible ? Math.min(100, heures / cible * 100) : 0;
@@ -922,7 +925,7 @@ function recapObjectifs(objs, parObj) {
     h("p", { class: "recap-total" }, h("b", null, `${fmtH(total)} h`), ` priées, ${pluriel(objs.length, "objectif")}`),
     h("ul", null, (tousObjectifs ? tries : tries.slice(0, COURT)).map(ligne)),
     objs.length > COURT ? bouton(tousObjectifs ? "Voir moins" : `Voir les ${objs.length} objectifs`, "sm", () => { tousObjectifs = !tousObjectifs; afficherPrier(); }) : null,
-    sans ? h("p", { class: "consigne" }, `Dont ${fmtH(sans)} h sans objectif.`) : null);
+    sans || imp ? h("p", { class: "consigne" }, `Dont ${[sans ? `${fmtH(sans)} h sans objectif` : "", imp ? `${fmtDuree(imp)} d'importunité` : ""].filter(Boolean).join(" et ")}.`) : null);
 }
 function choisirObjectif(id) { $("#objChoix").value = id; afficherPrier(); $("#objChoix").focus({ preventScroll: true }); }
 $("#objChoix").addEventListener("change", afficherPrier);
@@ -934,7 +937,7 @@ function voirFormObjectif(oui) {
 $("#btnObjectif").addEventListener("click", () => voirFormObjectif($("#objForm").hidden));
 /* Heures priées, année par année, jusqu'à l'année en cours. */
 function afficherHeuresAnnees() {
-  const l = ETAT.priere_heures.map(x => ({ annee: Number(jour(x.date_priere).slice(0, 4)), h: heuresPriees(x) })).filter(x => x.annee), data = [];
+  const l = tousLesTemps().map(x => ({ annee: Number(x.date.slice(0, 4)), h: x.h })).filter(x => x.annee), data = [];
   $("#heuresAnnees").hidden = !l.length;
   if (!l.length) return;
   const annees = l.map(x => x.annee), max = Math.max(new Date().getFullYear(), ...annees);
@@ -1009,7 +1012,7 @@ fHeure.addEventListener("submit", async e => {
 });
 $("#btnResetHeures").addEventListener("click", async e => {
   const btn = e.currentTarget;
-  if (await confirmer("Remettre toutes les heures à zéro ?", `${pluriel(ETAT.priere_heures.length, "temps de prière sera effacé", "temps de prière seront effacés")} définitivement, tous objectifs confondus.`, "Tout effacer"))
+  if (await confirmer("Remettre toutes les heures à zéro ?", `${pluriel(ETAT.priere_heures.length, "temps de prière sera effacé", "temps de prière seront effacés")} définitivement, tous objectifs confondus. Le temps d'importunité est conservé.`, "Tout effacer"))
     ecrire(btn, () => sb.from("priere_heures").delete().not("id", "is", null), ["priere_heures"]);
 });
 

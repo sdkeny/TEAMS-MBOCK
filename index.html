@@ -357,7 +357,7 @@
     <div class="grid-prier egal" data-volet-prier="heures" hidden>
       <section class="panel">
         <div class="panel-head"><h2>Heures de prière</h2></div>
-        <p class="panel-sub">Total prié = durée × nombre de participants.</p>
+        <p class="panel-sub">Total prié = durée × nombre de participants. Le temps d'importunité s'y ajoute tout seul.</p>
         <form class="heure-form admin-only" id="heureForm">
           <label class="inp"><span>Date</span><input name="date" type="date" required></label>
           <label class="inp"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
@@ -377,7 +377,7 @@
       </section>
       <section class="panel" id="heuresAnnees" hidden>
         <div class="panel-head"><h2>Heures de prière par année</h2></div>
-        <p class="panel-sub">Durée × participants, selon la date de chaque temps de prière.</p>
+        <p class="panel-sub">Durée × participants, plus le temps d'importunité, selon la date.</p>
         <div class="chart"><svg id="heuresAnSvg" role="img" aria-label="Histogramme des heures de prière par année"></svg></div>
         <details class="chiffres"><summary>Voir les chiffres</summary><div id="heuresAnTable"></div></details>
       </section>
@@ -686,7 +686,7 @@
       <label class="inp"><span>Heures</span><input name="heures" type="number" min="0" max="10000" step="1" inputmode="numeric" placeholder="ex. 1"></label>
       <label class="inp"><span>Minutes</span><input name="minutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="ex. 30"></label>
     </fieldset>
-    <p class="consigne">Remplissez l'un, l'autre, ou les deux. Tout s'ajoute à ce qui est déjà indiqué.</p>
+    <p class="consigne">Remplissez l'un, l'autre, ou les deux. Le temps compte aussi dans les heures de prière de l'équipe : ne le notez pas une deuxième fois dans l'onglet Heures.</p>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
       <button class="btn ghost" type="button" data-close>Annuler</button>
