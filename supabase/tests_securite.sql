@@ -125,11 +125,20 @@ begin
   perform pg_temp.essai('supprimer la sortie d''un autre', bob, format('delete from public.sorties where id = %L', sortie), 'rien');
   perform pg_temp.essai('supprimer le commentaire d''un autre', bob, format('delete from public.commentaires where id = %L', com), 'rien');
   perform pg_temp.essai('membre supprime une fiche', ali, format('delete from public.membres where id = %L', fiche), 'rien');
-  perform pg_temp.essai('auteur modifie sa sortie', ali, format('update public.sorties set contacts = 3 where id = %L', sortie), 'ok');
-  perform pg_temp.essai('action en ligne', bob, 'insert into public.sorties (en_ligne, ville, participants, conversions, ajoute_par) values (true, '''', 12, 2, ''x'')', 'ok');
-  perform pg_temp.essai('action sans ville ni en ligne', bob, 'insert into public.sorties (ville, ajoute_par) values ('''', ''x'')', 'refus');
-  perform pg_temp.essai('nombre négatif', bob, 'insert into public.sorties (ville, baptemes, ajoute_par) values (''Lyon'', -1, ''x'')', 'refus');
-  perform pg_temp.essai('auteur supprime sa sortie', ali, format('delete from public.sorties where id = %L', sortie), 'ok');
+  perform pg_temp.essai('membre modifie une action', ali, format('update public.sorties set contacts = 3 where id = %L', sortie), 'rien');
+  perform pg_temp.essai('membre ajoute une action', ali, 'insert into public.sorties (ville, ajoute_par) values (''Lyon'', ''x'')', 'refus');
+  perform pg_temp.essai('membre ajoute une retraite', ali, 'insert into public.retraites (titre, ajoute_par) values (''x'', ''x'')', 'refus');
+  perform pg_temp.essai('membre modifie sa retraite', ali, 'update public.retraites set titre = ''y''', 'rien');
+  perform pg_temp.essai('membre supprime sa retraite', ali, 'delete from public.retraites', 'rien');
+  perform pg_temp.essai('membre confie un sujet', ali, 'insert into public.prieres (texte, auteur) values (''x'', ''x'')', 'refus');
+  perform pg_temp.essai('admin confie un sujet', adm, 'insert into public.prieres (texte, importunite_cible, auteur) values (''Sujet admin'', 50, ''x'')', 'ok');
+  perform pg_temp.essai('admin ajoute une retraite', adm, 'insert into public.retraites (titre, ajoute_par) values (''x'', ''x'')', 'ok');
+  perform pg_temp.essai('admin modifie une action', adm, format('update public.sorties set contacts = 3 where id = %L', sortie), 'ok');
+  perform pg_temp.essai('action en ligne', adm, 'insert into public.sorties (en_ligne, ville, participants, conversions, ajoute_par) values (true, '''', 12, 2, ''x'')', 'ok');
+  perform pg_temp.essai('action sans ville ni en ligne', adm, 'insert into public.sorties (ville, ajoute_par) values ('''', ''x'')', 'refus');
+  perform pg_temp.essai('nombre négatif', adm, 'insert into public.sorties (ville, baptemes, ajoute_par) values (''Lyon'', -1, ''x'')', 'refus');
+  perform pg_temp.essai('membre supprime une action', ali, format('delete from public.sorties where id = %L', sortie), 'rien');
+  perform pg_temp.essai('admin supprime une action', adm, format('delete from public.sorties where id = %L', sortie), 'ok');
 
   -- Réunions visio : chacun les siennes ; la salle, aux seuls membres validés.
   perform pg_temp.essai('membre crée une réunion', bob, 'insert into public.reunions (titre, debut_le, ajoute_par) values (''Réunion Bob'', now(), ''Alice Test'')', 'ok');
@@ -184,8 +193,9 @@ begin
   perform pg_temp.essai('ajouter ses importunités', bob, format('insert into public.importunites (priere_id, nombre, auteur, auteur_id) select id, 25, ''Alice Test'', %L from public.prieres where texte = ''Sujet importunité''', ali), 'ok');
   if not exists (select 1 from public.importunites where nombre = 25 and auteur_id = bob) then raise exception 'ÉCHEC : importunité mal signée'; end if;
   perform pg_temp.essai('nombre nul', bob, 'insert into public.importunites (priere_id, nombre, auteur) select id, 0, ''x'' from public.prieres where texte = ''Sujet importunité''', 'refus');
-  perform pg_temp.essai('objectif d''importunité', ali, 'update public.prieres set importunite_cible = 1000 where texte = ''Sujet importunité''', 'ok');
-  perform pg_temp.essai('objectif nul', ali, 'update public.prieres set importunite_cible = 0 where texte = ''Sujet importunité''', 'refus');
+  perform pg_temp.essai('membre fixe l''objectif de son sujet', ali, 'update public.prieres set importunite_cible = 1000 where texte = ''Sujet importunité''', 'rien');
+  perform pg_temp.essai('objectif d''importunité', adm, 'update public.prieres set importunite_cible = 1000 where texte = ''Sujet importunité''', 'ok');
+  perform pg_temp.essai('objectif nul', adm, 'update public.prieres set importunite_cible = 0 where texte = ''Sujet importunité''', 'refus');
   perform pg_temp.essai('compte en attente fixe un objectif', att, 'update public.prieres set importunite_cible = 5', 'rien');
   perform pg_temp.essai('temps seul', bob, 'insert into public.importunites (priere_id, nombre, minutes, auteur) select id, 0, 90, ''x'' from public.prieres where texte = ''Sujet importunité''', 'ok');
   perform pg_temp.essai('temps négatif', bob, 'insert into public.importunites (priere_id, nombre, minutes, auteur) select id, 5, -1, ''x'' from public.prieres where texte = ''Sujet importunité''', 'refus');
@@ -231,7 +241,12 @@ begin
   perform pg_temp.essai('admin supprime un jeûne', adm, format('delete from public.temps_jeune where id = %L', jeune), 'ok');
 
   -- Réservé aux administrateurs.
-  perform pg_temp.essai('membre ajoute des heures', ali, 'insert into public.priere_heures (heures, auteur) values (1, ''x'')', 'refus');
+  perform pg_temp.essai('membre note ses heures', ali, 'insert into public.priere_heures (heures, auteur, note) values (1, ''x'', ''heures-ali'')', 'ok');
+  perform pg_temp.essai('membre note les heures d''un groupe', ali, 'insert into public.priere_heures (heures, participants, auteur) values (1, 10, ''x'')', 'refus');
+  perform pg_temp.essai('membre note plus de 24 h', ali, 'insert into public.priere_heures (heures, auteur) values (25, ''x'')', 'refus');
+  perform pg_temp.essai('membre modifie ses heures', ali, 'update public.priere_heures set participants = 50 where note = ''heures-ali''', 'rien');
+  perform pg_temp.essai('membre supprime les heures d''un autre', ali, 'delete from public.priere_heures where note <> ''heures-ali''', 'rien');
+  perform pg_temp.essai('membre supprime ses heures', ali, 'delete from public.priere_heures where note = ''heures-ali''', 'ok');
   perform pg_temp.essai('membre crée un objectif', ali, 'insert into public.objectifs (nom) values (''x'')', 'refus');
   perform pg_temp.essai('membre modifie un objectif', ali, 'update public.objectifs set cible = 1', 'rien');
   perform pg_temp.essai('membre modifie un réglage', ali, 'update public.parametres set valeur = ''non''', 'rien');

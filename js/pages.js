@@ -31,20 +31,20 @@ const fmtTotalH = n => n >= 100 ? nombre(Math.round(n)) : fmtH(n);
 /* Répartition d'un total : une barre, dont les couleurs sont reprises devant chaque ligne. */
 function barreParts(parts, legende) {
   const vus = parts.filter(([, n]) => n);
-  return h("div", { class: "bilan-vue" }, h("div", { class: "parts", role: "img", "aria-label": vus.map(([nom, n]) => `${nom} : ${nombre(n)}`).join(", ") || "Aucune donnée" },
-    vus.map(([nom, n, c]) => h("i", { style: `flex:${n};background:${c}`, title: `${nom} : ${nombre(n)}` }))), h("small", null, legende));
+  return h("div", { class: "bilan-vue" }, h("div", { class: "parts", role: "img", "aria-label": vus.map(([nom, n]) => `${nom}${DEUXPTS}${nombre(n)}`).join(", ") || T("Aucune donnée") },
+    vus.map(([nom, n, c]) => h("i", { style: `flex:${n};background:${c}`, title: `${nom}${DEUXPTS}${nombre(n)}` }))), h("small", null, legende));
 }
-/* Douze derniers mois, un bâton par mois. */
-function barresMois(lignes, ecrire) {
-  const d = new Date(), mois = Array.from({ length: 12 }, (_, i) => isoJour(new Date(d.getFullYear(), d.getMonth() - 11 + i, 1)).slice(0, 7));
+/* Un bâton par mois : les douze derniers, ou ceux de l'année `an`. */
+function barresMois(lignes, ecrire, an = 0) {
+  const d = new Date(), mois = Array.from({ length: 12 }, (_, i) => isoJour(an ? new Date(an, i, 1) : new Date(d.getFullYear(), d.getMonth() - 11 + i, 1)).slice(0, 7));
   const vals = mois.map(m => lignes.filter(x => x.date.slice(0, 7) === m).reduce((t, x) => t + x.n, 0)), max = Math.max(...vals, 0);
-  const texte = i => `${dateObj(mois[i] + "-01").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })} : ${ecrire(vals[i])}`;
-  return h("div", { class: "bilan-vue" }, h("div", { class: "batons", role: "img", "aria-label": vals.map((v, i) => v ? texte(i) : "").filter(Boolean).join(", ") || "Rien sur les 12 derniers mois" },
-    vals.map((v, i) => h("i", { class: v ? null : "zero", style: `height:${v ? Math.max(12, v / max * 100) : 6}%`, title: texte(i) }))), h("small", null, "12 derniers mois"));
+  const texte = i => `${dateObj(mois[i] + "-01").toLocaleDateString(LOC, { month: "long", year: "numeric" })}${DEUXPTS}${ecrire(vals[i])}`;
+  return h("div", { class: "bilan-vue" }, h("div", { class: "batons", role: "img", "aria-label": vals.map((v, i) => v ? texte(i) : "").filter(Boolean).join(", ") || (an ? T("Aucune donnée") : T("Rien sur les 12 derniers mois")) },
+    vals.map((v, i) => h("i", { class: v ? null : "zero", style: `height:${v ? Math.max(12, v / max * 100) : 6}%`, title: texte(i) }))), h("small", null, an ? T("de janvier à décembre") : T("12 derniers mois")));
 }
 function blocBilan(page, titre, total, sous, vue, lignes) {
   return h("section", { class: "bilan-bloc" },
-    h("h3", null, h("button", { type: "button", "data-goto": page, title: `Ouvrir ${VUES[page]}` }, ico(page), h("span", null, titre), ico("chevron"))),
+    h("h3", null, h("button", { type: "button", "data-goto": page, title: T`Ouvrir ${VUES[page]}` }, ico(page), h("span", null, titre), ico("chevron"))),
     h("p", { class: "bilan-total" }, typeof total === "number" ? nombre(total) : total), h("p", { class: "bilan-sous" }, sous), vue,
     h("dl", null, lignes.map(([nom, v, couleur]) => h("div", { class: /^0\D*$/.test(String(v)) || v === "—" ? "nul" : null }, h("dt", null, couleur ? h("i", { class: "puce", style: `background:${couleur}` }) : null, nom), h("dd", null, typeof v === "number" ? nombre(v) : v)))));
 }
@@ -52,44 +52,44 @@ function blocBilan(page, titre, total, sous, vue, lignes) {
 $("#bilanPlus").addEventListener("click", e => {
   const ouvert = $("#bilan").classList.toggle("ouvert");
   e.currentTarget.setAttribute("aria-expanded", ouvert);
-  e.currentTarget.textContent = ouvert ? "Réduire" : "Voir tous les chiffres";
+  e.currentTarget.textContent = ouvert ? T("Réduire") : T("Voir tous les chiffres");
 });
 function afficherAccueil() {
   const { sorties, prieres, retraites } = ETAT, ch = chiffres(), st = ch.statuts, auj = aujourdhui();
   const enCours = prieres.filter(p => !p.exauce);
-  $("#heroDate").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  $("#heroBonjour").textContent = `Bonjour ${(moi.nom || "").split(" ")[0]}`.trim();
+  $("#heroDate").textContent = new Date().toLocaleDateString(LOC, { weekday: "long", day: "numeric", month: "long" });
+  $("#heroBonjour").textContent = T`Bonjour ${(moi.nom || "").split(" ")[0]}`.trim();
   dessinerFrance($("#heroCarte"), villes().filter(v => v.pays === "France" && v.fiches));
 
   /* Bilan global : mêmes calculs que dans chaque onglet, tous temps confondus. */
   const temps = tousLesTemps(), an = auj.slice(0, 4), jeunes = jeunesEffectues(), nbVilles = ch.villes.size, nbPays = new Set([...ch.villes.keys()].map(paysDe)).size;
   const heuresDe = debut => `${fmtTotalH(totalHeures(temps.filter(x => x.date.startsWith(debut))))} h`, jeuneActuel = jeunesEnCours()[0];
-  const statuts = STATUTS.map(x => [{ "Jeune converti": "Jeunes convertis", "Rétrograde": "Rétrogrades", "Membre": "Membres" }[x.nom] || "Dirigeants d'assemblée", st.get(x.nom) || 0, x.couleur]);
-  const typesJeune = [["Partiels", jeunes.p, "var(--j-partiel)"], ["Complets", jeunes.c, "var(--j-complet)"]];
+  const statuts = STATUTS.map(x => [{ "Jeune converti": T("Jeunes convertis"), "Rétrograde": T("Rétrogrades"), "Membre": T("Membres") }[x.nom] || T("Dirigeants d'assemblée"), st.get(x.nom) || 0, x.couleur]);
+  const typesJeune = [[T("Partiels"), jeunes.p, "var(--j-partiel)"], [T("Complets"), jeunes.c, "var(--j-complet)"]];
   $("#bilan").replaceChildren(
-    blocBilan("effectifs", "Membres", ch.total, nbVilles ? `dans ${pluriel(nbVilles, "ville")}, ${pluriel(nbPays, "pays", "pays")}` : "aucune fiche", barreParts(statuts, "répartition par statut"), [
-      ...statuts, ["Assemblées de maison", ETAT.assemblees.length]]),
-    blocBilan("evangelisation", ["Actions", h("span", { class: "nav-long" }, " évangéliques")], sorties.length, `dont ${nombre(sorties.filter(x => jour(x.date_sortie).startsWith(an)).length)} en ${an}`, barresMois(sorties.map(x => ({ date: jour(x.date_sortie), n: 1 })), v => pluriel(v, "action")), [
-      ["Participants", somme(sorties, "participants")], ["Frères et sœurs", somme(sorties, "equipe")], ["Conversions", somme(sorties, "conversions")], ["Restaurations", somme(sorties, "restaurations")], ["Baptêmes", somme(sorties, "baptemes")]]),
-    blocBilan("prier", "Prière", `${fmtTotalH(totalHeures(temps))} h`, `dont ${heuresDe(an)} en ${an}`, barresMois(temps.map(x => ({ date: x.date, n: x.h })), v => `${fmtH(v)} h`), [
-      ["Ce mois-ci", heuresDe(moisCourant())], ["Importunité", `${nombre(somme(ETAT.importunites, "nombre"))} fois`], ["Temps d'importunité", fmtDuree(somme(ETAT.importunites, "minutes"))], ["Sujets en cours", enCours.length], ["Sujets exaucés", prieres.length - enCours.length]]),
-    blocBilan("jeune", "Jeûnes effectués", jeunes.p + jeunes.c, jeunes.personnes ? `par ${pluriel(jeunes.personnes, "personne")}` : "aucun pour l'instant", barreParts(typesJeune, "partiels et complets"), [
-      ...typesJeune, ["Jeûnes en cours", jeunesEnCours().length], ["Jeûnes terminés", ETAT.temps_jeune.filter(jeuneFini).length], ["Objectif en cours", jeuneActuel?.nombre ? `${nombre(faitsJeune(jeuneActuel.id))} / ${nombre(jeuneActuel.nombre)}` : "—"]]));
+    blocBilan("effectifs", T("Membres"), ch.total, nbVilles ? T`dans ${pluriel(nbVilles, "ville")}, ${pluriel(nbPays, "pays", "pays")}` : T("aucune fiche"), barreParts(statuts, T("répartition par statut")), [
+      ...statuts, [T("Assemblées de maison"), ETAT.assemblees.length]]),
+    blocBilan("evangelisation", [T("Actions"), h("span", { class: "nav-long" }, T(" évangéliques"))], sorties.length, T`dont ${nombre(sorties.filter(x => jour(x.date_sortie).startsWith(an)).length)} en ${an}`, barresMois(sorties.map(x => ({ date: jour(x.date_sortie), n: 1 })), v => pluriel(v, "action")), [
+      [T("Participants"), somme(sorties, "participants")], [T("Frères et sœurs"), somme(sorties, "equipe")], [T("Conversions"), somme(sorties, "conversions")], [T("Restaurations"), somme(sorties, "restaurations")], [T("Baptêmes"), somme(sorties, "baptemes")]]),
+    blocBilan("prier", T("Prière"), `${fmtTotalH(totalHeures(temps))} h`, T`dont ${heuresDe(an)} en ${an}`, barresMois(temps.map(x => ({ date: x.date, n: x.h })), v => `${fmtH(v)} h`), [
+      [T("Ce mois-ci"), heuresDe(moisCourant())], [T("Importunité"), T`${nombre(somme(ETAT.importunites, "nombre"))} fois`], [T("Temps d'importunité"), fmtDuree(somme(ETAT.importunites, "minutes"))], [T("Sujets en cours"), enCours.length], [T("Sujets exaucés"), prieres.length - enCours.length]]),
+    blocBilan("jeune", T("Jeûnes effectués"), jeunes.p + jeunes.c, jeunes.personnes ? T`par ${pluriel(jeunes.personnes, "personne")}` : T("aucun pour l'instant"), barreParts(typesJeune, T("partiels et complets")), [
+      ...typesJeune, [T("Jeûnes en cours"), jeunesEnCours().length], [T("Jeûnes terminés"), ETAT.temps_jeune.filter(jeuneFini).length], [T("Objectif en cours"), jeuneActuel?.nombre ? `${nombre(faitsJeune(jeuneActuel.id))} / ${nombre(jeuneActuel.nombre)}` : "—"]]));
 
   const remplir = (id, lignes, texte) => $(id).replaceChildren(...(lignes.length ? lignes : [h("p", { class: "muted-line" }, texte)]));
   const evenement = (iso, titre, detail, avenir) => h("div", { class: "evt" + (avenir ? " avenir" : "") }, boiteDate(iso), h("div", { class: "body" }, h("b", null, titre), h("div", { class: "pl-who" }, detail)));
   const prochaines = [
-    ...retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).map(r => [r.date_debut, r.titre, ["Retraite", r.lieu].filter(Boolean).join(" · ")]),
-    ...ETAT.reunions.filter(r => etatReunion(r) !== "passee").map(r => [r.debut_le, r.titre, ["Réunion visio · ", etatReunion(r) === "encours" ? "en cours" : fmtHeure(r.debut_le), visioOuverte(r) && [" · ", boutonVisio(r, "lien")]]])
+    ...retraites.filter(r => jour(r.date_fin || r.date_debut) >= auj).map(r => [r.date_debut, r.titre, [T("Retraite"), r.lieu].filter(Boolean).join(" · ")]),
+    ...ETAT.reunions.filter(r => etatReunion(r) !== "passee").map(r => [r.debut_le, r.titre, [T("Réunion visio · "), etatReunion(r) === "encours" ? T("en cours") : fmtHeure(r.debut_le), visioOuverte(r) && [" · ", boutonVisio(r, "lien")]]])
   ].sort((a, b) => dateObj(a[0]) - dateObj(b[0])).slice(0, 3);
   /* Calendrier de Fabrice : ce qui est en cours, puis la suite. */
   remplir("#accFabrice", periodes(ETAT.calendrier).filter(p => p.fin >= auj).slice(0, 4).map(p => evenement(p.debut, p.texte,
-    [h("i", { class: `puce t-${p.type[0]}` }), p.debut <= auj ? `En ce moment${p.fin > auj ? `, jusqu'au ${fmtCourt(p.fin)}` : ""}` : libelleJours(p), nbJours(p) > 1 ? ` · ${nbJours(p)} jours` : ""], true)),
-    ETAT.calendrier.length ? "Rien de prévu pour l'instant." : "Le calendrier est vide pour l'instant.");
+    [h("i", { class: `puce t-${p.type[0]}` }), p.debut <= auj ? T`En ce moment${p.fin > auj ? T`, jusqu'au ${fmtCourt(p.fin)}` : ""}` : libelleJours(p), nbJours(p) > 1 ? T` · ${nbJours(p)} jours` : ""], true)),
+    ETAT.calendrier.length ? T("Rien de prévu pour l'instant.") : T("Le calendrier est vide pour l'instant."));
   remplir("#accAgenda", [
     ...prochaines.map(p => evenement(...p, true)),
-    ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, x.en_ligne ? "Action en ligne" : `Action à ${x.ville}`, resumeAction(x)))
-  ], "Rien de prévu, et aucune action enregistrée.");
+    ...sorties.slice().sort(recent("date_sortie")).slice(0, 4 - prochaines.length).map(x => evenement(x.date_sortie, x.en_ligne ? T("Action en ligne") : T`Action à ${x.ville}`, resumeAction(x)))
+  ], T("Rien de prévu, et aucune action enregistrée."));
 
   /* Photos choisies dans config.js, sinon les plus récentes des retraites. */
   const photos = (CONFIG.photos.length ? CONFIG.photos : ETAT.retraites.slice().sort(recent("date_debut"))
@@ -99,7 +99,7 @@ function afficherAccueil() {
   if (g._sig === sig) return;
   g._sig = sig;
   g.replaceChildren(...photos.map(p => h("a", { class: "shot", href: p.src, target: "_blank", rel: "noopener" },
-    h("img", { src: p.src, alt: p.cap || "Photo de l'équipe", loading: "lazy" }), p.cap ? h("span", { class: "cap", "aria-hidden": "true" }, p.cap) : null)));
+    h("img", { src: p.src, alt: p.cap || T("Photo de l'équipe"), loading: "lazy" }), p.cap ? h("span", { class: "cap", "aria-hidden": "true" }, p.cap) : null)));
 }
 
 /* ======================= Effectifs ======================= */
@@ -115,19 +115,19 @@ function afficherEffectifs() {
   const anciennes = new Set([...ETAT.passages, ...ETAT.membres.filter(estParti)].map(x => x.ville));       // villes à retrouver même vides
 
   kpis("#kpiEffectifs", [
-    ["Personnes suivies", total, pluriel(vs.filter(v => v.fiches).length, "ville active", "villes actives")],
-    ["En France", fr, total ? `${Math.round(fr / total * 100)} % du total` : "—"],
-    ["Autres pays", total - fr, pluriel(pays.filter(p => p !== "France").length, "pays", "pays")],
-    ["Jeunes convertis", st.get("Jeune converti") || 0, [pluriel(st.get("Rétrograde") || 0, "rétrograde"), partis ? `${nombre(partis)} ${partis > 1 ? "ont" : "a"} quitté l'équipe` : ""].filter(Boolean).join(" · ")]
+    [T("Personnes suivies"), total, pluriel(vs.filter(v => v.fiches).length, "ville active", "villes actives")],
+    [T("En France"), fr, total ? T`${Math.round(fr / total * 100)} % du total` : "—"],
+    [T("Autres pays"), total - fr, pluriel(pays.filter(p => p !== "France").length, "pays", "pays")],
+    [T("Jeunes convertis"), st.get("Jeune converti") || 0, [pluriel(st.get("Rétrograde") || 0, "rétrograde"), partis ? pluriel(partis, "a quitté l'équipe", "ont quitté l'équipe") : ""].filter(Boolean).join(" · ")]
   ]);
 
-  options($("#cartePays"), [["Monde entier", ""], ...[...new Set(["France", ...pays, ...paysAsm, cartePays])].filter(Boolean).map(p => [p, p])], cartePays);
-  options($("#fPays"), [["Tous les pays", ""], ...pays.filter(p => mesPays.has(p)).map(p => [`${p} (${mesPays.get(p)})`, p])], filtres.pays);
-  options($("#fVille"), [["Toutes les villes", ""], ...vs.filter(v => (mesVilles.has(v.nom) || anciennes.has(v.nom) || v.nom === filtres.ville) && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${mesVilles.get(v.nom) || 0})`, v.nom])], filtres.ville);
-  options($("#fStatut"), [["Tous les statuts", ""], ...STATUTS.map(x => [x.nom, x.nom]), [PARTI, PARTI]], filtres.statut);
+  options($("#cartePays"), [[T("Monde entier"), ""], ...[...new Set(["France", ...pays, ...paysAsm, cartePays])].filter(Boolean).map(p => [nomPays(p), p])], cartePays);
+  options($("#fPays"), [[T("Tous les pays"), ""], ...pays.filter(p => mesPays.has(p)).map(p => [`${nomPays(p)} (${mesPays.get(p)})`, p])], filtres.pays);
+  options($("#fVille"), [[T("Toutes les villes"), ""], ...vs.filter(v => (mesVilles.has(v.nom) || anciennes.has(v.nom) || v.nom === filtres.ville) && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${mesVilles.get(v.nom) || 0})`, v.nom])], filtres.ville);
+  options($("#fStatut"), [[T("Tous les statuts"), ""], ...STATUTS.map(x => [T(x.nom), x.nom]), [T(PARTI), PARTI]], filtres.statut);
   if ($("#fQ").value !== filtres.q) $("#fQ").value = filtres.q;
 
-  $("#ongletFiches").textContent = suisAdmin() ? "Fiches" : "Mes fiches";
+  $("#ongletFiches").textContent = suisAdmin() ? T("Fiches") : T("Mes fiches");
   $("#listeNote").hidden = suisAdmin();
   afficherCarte(vs);
   afficherBarres(vs);
@@ -143,7 +143,7 @@ function ouvrirOnglet(nom) {
   $$("[data-volet]").forEach(n => { n.hidden = !n.dataset.volet.split(" ").includes(nom); });
   if ((nom === "carte" || nom === "assemblees") && nom !== carteMode) {
     carteMode = nom;
-    $("#carteTitre").textContent = nom === "carte" ? "Carte" : "Carte des assemblées";
+    $("#carteTitre").textContent = nom === "carte" ? T("Carte") : T("Carte des assemblées");
     deplacer(0, 0, 1);
   }
   $$("#ongletsEffectifs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.onglet === nom));
@@ -169,24 +169,28 @@ function afficherAssemblees() {
   evolutionAssemblees();
   const liste = ETAT.assemblees.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(a.nom, b.nom)), sans = chiffres().sans;
   if (!liste.some(a => a.ville === assembleesDe)) assembleesDe = "";
-  $("#asmResume").textContent = liste.length ? `${pluriel(liste.length, "assemblée")} dans ${pluriel(new Set(liste.map(a => a.ville)).size, "ville")}. ${sans ? `${pluriel(sans, "personne")} sans assemblée indiquée.` : ""}` : "";
+  $("#asmResume").textContent = liste.length ? T`${pluriel(liste.length, "assemblée")} dans ${pluriel(new Set(liste.map(a => a.ville)).size, "ville")}. ${sans ? T`${pluriel(sans, "personne")} sans assemblée indiquée.` : ""}` : "";
   $("#asmFiltre").hidden = !assembleesDe;
-  $("#asmFiltre").replaceChildren(h("b", null, assembleesDe), " · ", h("button", { class: "lien", type: "button", onclick: () => voirAssemblees("") }, "Voir toutes les villes"));
+  $("#asmFiltre").replaceChildren(h("b", null, assembleesDe), " · ", h("button", { class: "lien", type: "button", onclick: () => voirAssemblees("") }, T("Voir toutes les villes")));
   $("#asmListe").replaceChildren(...(liste.length ? liste.filter(a => !assembleesDe || a.ville === assembleesDe).map(carteAssemblee)
-    : [vide("Aucune assemblée de maison pour l'instant.", btnAjouter("Créer une assemblée", "add-assemblee"))]));
+    : [vide(T("Aucune assemblée de maison pour l'instant."), btnAjouter(T("Créer une assemblée"), "add-assemblee"))]));
 }
 /* Assemblées par année de création, jusqu'à l'année en cours. */
-function evolutionAssemblees() {
-  const datees = ETAT.assemblees.filter(a => a.annee_creation), compte = compter(datees, "annee_creation"), sans = ETAT.assemblees.length - datees.length, data = [];
+function assembleesParAnnee() {
+  const datees = ETAT.assemblees.filter(a => a.annee_creation), compte = compter(datees, "annee_creation"), data = [];
   if (datees.length) {
     const max = Math.max(new Date().getFullYear(), ...compte.keys()), debut = Math.max(Math.min(...compte.keys()), max - 60);
     let val = datees.filter(a => a.annee_creation < debut).length;
     for (let y = debut; y <= max; y++) data.push({ annee: y, nb: compte.get(y) || 0, val: (val += compte.get(y) || 0) });
   }
-  courbe($("#asmEvoSvg"), data, d => [["Total", nombre(d.val)], ["Créées", nombre(d.nb)]]);
-  histogramme($("#asmAnSvg"), data, "Assemblées créées");
-  $("#asmEvoTable").replaceChildren(tableau(["Année", "Créées", "Total"], data.map(d => [d.annee, d.nb, d.val])));
-  $("#asmSansDate").textContent = sans ? `${pluriel(sans, "assemblée")} sans date de création, non ${sans > 1 ? "comptées" : "comptée"} ici.` : "";
+  return data;
+}
+function evolutionAssemblees() {
+  const data = assembleesParAnnee(), sans = ETAT.assemblees.filter(a => !a.annee_creation).length;
+  courbe($("#asmEvoSvg"), data, d => [[T("Total"), nombre(d.val)], [T("Créées"), nombre(d.nb)]]);
+  histogramme($("#asmAnSvg"), data, T("Assemblées créées"));
+  $("#asmEvoTable").replaceChildren(tableau([T("Année"), T("Créées"), T("Total")], data.map(d => [d.annee, d.nb, d.val])));
+  $("#asmSansDate").textContent = sans ? pluriel(sans, "assemblée sans date de création, non comptée ici.", "assemblées sans date de création, non comptées ici.") : "";
 }
 /* Dirigeants : ceux dont la fiche le dit, puis les noms écrits sur l'assemblée, sans répéter. */
 const chefsFiches = a => !suisAdmin() && equipe ? equipe.dirigeants[a.id] || [] : membresAssemblee(a.id).filter(m => m.statut === "Dirigeant d'assemblée").map(nomComplet);
@@ -198,26 +202,26 @@ function dirigeants(a) {
 const detailsOuverts = new Set();
 function carteAssemblee(a) {
   const gens = suisAdmin() ? membresAssemblee(a.id) : [], nb = chiffres().assemblees.get(a.id) || 0, chefs = dirigeants(a), mienne = maFiche()?.assemblee_id === a.id;
-  const choisir = bouton(mienne ? "La quitter" : "C'est la mienne", "sm", () => {
+  const choisir = bouton(mienne ? T("La quitter") : T("C'est la mienne"), "sm", () => {
     const f = maFiche();
-    if (!f) return informer("Complétez d'abord vos informations", "Cliquez sur votre nom, puis sur « Compléter mes informations » : vous pourrez y choisir votre assemblée.");
+    if (!f) return informer(T("Complétez d'abord vos informations"), T("Cliquez sur votre nom, puis sur « Compléter mes informations » : vous pourrez y choisir votre assemblée."));
     ecrire(choisir, () => sb.from("membres").update({ assemblee_id: mienne ? null : a.id }).eq("id", f.id), ["membres"]);
   });
   const plus = h("details", { class: "chiffres", open: detailsOuverts.has(a.id), ontoggle: e => detailsOuverts[e.target.open ? "add" : "delete"](a.id) }, h("summary", null, pluriel(gens.length, "personne")),
     gens.map(m => h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) }, avatar(nomComplet(m), m.compte_id), h("span", { class: "main" }, nomComplet(m)), h("span", { class: "right" }, badgeDe(m)))));
   return h("article", { class: "asm" }, h("div", { class: "asm-tete" },
-    h("div", { class: "grow" }, h("h3", null, a.nom, mienne ? [" ", h("span", { class: "pill" }, "La mienne")] : null),
-      h("div", { class: "sub" }, [a.ville, paysDe(a.ville) !== "France" ? paysDe(a.ville) : "", a.quartier].filter(Boolean).join(" · ")),
-      a.annee_creation ? h("div", { class: "sub" }, a.date_creation ? `Créée le ${fmtDate(a.date_creation)}` : `Créée en ${a.annee_creation}`) : null,
-      h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.join(", ")}` : "Dirigeant non indiqué")),
-    h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", "Modifier cette assemblée", () => ouvrirAssemblee(a)), btnIcone("supprimer", "Supprimer cette assemblée", async () => {
-      if (await confirmer(`Supprimer « ${a.nom} » ?`, nb ? `Les fiches des ${pluriel(nb, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
-    })] : null)), gens.length ? plus : h("div", { class: "sub" }, nb ? pluriel(nb, "personne") : "Personne ne l'a encore choisie."));
+    h("div", { class: "grow" }, h("h3", null, a.nom, mienne ? [" ", h("span", { class: "pill" }, T("La mienne"))] : null),
+      h("div", { class: "sub" }, [a.ville, paysDe(a.ville) !== "France" ? nomPays(paysDe(a.ville)) : "", a.quartier].filter(Boolean).join(" · ")),
+      a.annee_creation ? h("div", { class: "sub" }, a.date_creation ? T`Créée le ${fmtDate(a.date_creation)}` : T`Créée en ${a.annee_creation}`) : null,
+      h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? T("Dirigeants") : T("Dirigeant")}${DEUXPTS}${chefs.join(", ")}` : T("Dirigeant non indiqué"))),
+    h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", T("Modifier cette assemblée"), () => ouvrirAssemblee(a)), btnIcone("supprimer", T("Supprimer cette assemblée"), async () => {
+      if (await confirmer(T`Supprimer « ${a.nom} » ?`, nb ? T`Les fiches des ${pluriel(nb, "personne")} restent, sans assemblée.` : T("Cette action est définitive."))) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
+    })] : null)), gens.length ? plus : h("div", { class: "sub" }, nb ? pluriel(nb, "personne") : T("Personne ne l'a encore choisie.")));
 }
 /* Liste des assemblées dans un formulaire : celles de la ville écrite d'abord. */
 function remplirAssemblees(f, valeur = f.assemblee.value) {
   const ici = cleVille(f.ville.value), ordre = a => cleVille(a.ville) === ici ? 0 : 1;
-  options(f.assemblee, [["Aucune, ou je ne sais pas", ""], ...ETAT.assemblees.slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]), ["Créer une nouvelle assemblée…", "__new"]], assemblee(valeur) ? valeur : "");
+  options(f.assemblee, [[T("Aucune, ou je ne sais pas"), ""], ...ETAT.assemblees.slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]), [T("Créer une nouvelle assemblée…"), "__new"]], assemblee(valeur) ? valeur : "");
   f._assemblee = f.assemblee.value;
 }
 ["membreForm", "infosForm"].forEach(id => {
@@ -235,13 +239,13 @@ function ouvrirAssemblee(a, retour = null) {
   f.reset();
   assembleeEditee = a?.id || null;
   retourAssemblee = retour;
-  $("#mAssembleeT").textContent = a ? "Modifier l'assemblée" : "Nouvelle assemblée de maison";
+  $("#mAssembleeT").textContent = a ? T("Modifier l'assemblée") : T("Nouvelle assemblée de maison");
   remplirVilles(f, a ? a.ville : retour ? retour.form.ville.value : "");
   if (a) { f.nom.value = a.nom; f.quartier.value = a.quartier; f.dirigeant.value = a.dirigeant || ""; f.date_creation.value = jour(a.date_creation); f.annee_creation.value = a.annee_creation || ""; }
   $(".err", f).textContent = "";
   const deja = a ? chefsFiches(a) : [];
   $("#dlDirigeants").replaceChildren(...[...new Set(actifs().map(nomComplet))].sort(alpha).map(n => h("option", { value: n })));
-  $("#consigneDirigeant").textContent = deja.length ? `Déjà indiqué par sa fiche : ${deja.join(", ")}.` : "Même s'il n'a pas de fiche sur le site. S'ils sont plusieurs, séparez les noms par une virgule.";
+  $("#consigneDirigeant").textContent = deja.length ? T`Déjà indiqué par sa fiche : ${deja.join(", ")}.` : T("Même s'il n'a pas de fiche sur le site. S'ils sont plusieurs, séparez les noms par une virgule.");
   ouvrirModal("mAssemblee", "#assembleeForm [name=nom]");
 }
 function revenirAssemblee(id) {
@@ -258,18 +262,18 @@ $("#assembleeForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, err = $(".err", f), btn = e.submitter, id = assembleeEditee, nom = f.nom.value.trim().replace(/\s+/g, " ");
   err.textContent = "";
-  if (!nom) { err.textContent = "Indiquez le nom de l'assemblée."; return; }
+  if (!nom) { err.textContent = T("Indiquez le nom de l'assemblée."); return; }
   btn.disabled = true;
   const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
   btn.disabled = false;
   if (choix.erreur) { err.textContent = choix.erreur; return; }
-  if (ETAT.assemblees.some(a => a.id !== id && a.ville === choix.ville && norm(a.nom) === norm(nom))) { err.textContent = `« ${nom} » existe déjà à ${choix.ville} : choisissez-la dans la liste.`; return; }
+  if (ETAT.assemblees.some(a => a.id !== id && a.ville === choix.ville && norm(a.nom) === norm(nom))) { err.textContent = T`« ${nom} » existe déjà à ${choix.ville} : choisissez-la dans la liste.`; return; }
   const ligne = { nom, ville: choix.ville, quartier: f.quartier.value.trim(), dirigeant: f.dirigeant.value.trim().replace(/\s+/g, " "), date_creation: f.date_creation.value || null, annee_creation: entier(f.annee_creation.value) || null };
   const res = await ecrire(btn, () => id ? sb.from("assemblees").update(ligne).eq("id", id).select().single()
     : sb.from("assemblees").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["villes", "assemblees"], err);
   if (!res) return;
   revenirAssemblee(res.data.id);
-  toast(id ? "Assemblée mise à jour." : "Assemblée enregistrée.");
+  toast(id ? T("Assemblée mise à jour.") : T("Assemblée enregistrée."));
 });
 
 /* ---------- Effectif par ville ---------- */
@@ -278,11 +282,11 @@ function afficherBarres(vs) {
   const max = Math.max(1, ...liste.map(v => Math.max(v.fiches, v.effectif || 0)));
   $("#barresVilles").replaceChildren(...(liste.length ? liste.map(v => {
     const rec = v.effectif > v.fiches ? v.effectif : 0;
-    return h("li", null, h("button", { type: "button", onclick: () => voirVille(v.nom), "aria-label": `${v.nom} : ${pluriel(v.fiches, "fiche")}${rec ? ` sur ${rec} personnes recensées` : ""}` },
+    return h("li", null, h("button", { type: "button", onclick: () => voirVille(v.nom), "aria-label": `${v.nom}${DEUXPTS}${pluriel(v.fiches, "fiche")}${rec ? T` sur ${rec} personnes recensées` : ""}` },
       h("span", { class: "b-nom" }, v.nom),
       h("span", { class: "b-piste" }, rec ? h("i", { class: "rec", style: `width:${rec / max * 100}%` }) : null, h("i", { style: `width:${v.fiches / max * 100}%` })),
       h("span", { class: "b-val" }, v.fiches, rec ? h("small", null, ` / ${rec}`) : null)));
-  }) : [h("li", { class: "muted-line" }, "Aucune fiche dans ce pays pour l'instant.")]));
+  }) : [h("li", { class: "muted-line" }, T("Aucune fiche dans ce pays pour l'instant."))]));
 }
 
 /* ---------- Carte ---------- */
@@ -328,7 +332,7 @@ function afficherCarte(vs) {
   const max = Math.max(1, ...places.map(v => v.fiches));
   const pts = places.map(v => ({ v, x: px(v.lon), y: py(v.lat), r: (cible ? 4 : 3) + Math.sqrt(v.fiches / max) * (cible ? 16 : 9) }));
   pts.forEach(p => bulles.append(avecTip(s("circle", { class: "bubble", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: p.r.toFixed(1) }), p.v.nom,
-    [[asm ? "Assemblées" : "Fiches", nombre(p.v.fiches)], ...(p.v.effectif ? [["Recensés", nombre(p.v.effectif)]] : [])])));
+    [[asm ? T("Assemblées") : T("Fiches"), nombre(p.v.fiches)], ...(p.v.effectif ? [[T("Recensés"), nombre(p.v.effectif)]] : [])])));
   $$(".bubble", bulles).forEach((c, i) => c.addEventListener("click", () => cible ? (asm ? voirAssemblees : voirVille)(pts[i].v.nom) : voirPays(pts[i].v.pays)));
   /* Étiquettes : les plus grandes villes d'abord, autour de leur bulle, jamais l'une sur l'autre. */
   const touche = b => noms.some(a => b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y)
@@ -343,10 +347,10 @@ function afficherCarte(vs) {
     bulles.append(s("text", { class: "bubble-label", x: b.x + w / 2, y: b.y + 9.5 * u, "font-size": 10.5 * u, "text-anchor": "middle" }, p.v.nom));
   });
   const hors = ici.filter(v => !places.includes(v));
-  const nb = somme(ici, "fiches"), lieu = cible ? cartePays : "Monde entier";
-  $("#carteResume").textContent = nb ? `${lieu} : ${pluriel(nb, asm ? "assemblée" : "fiche")}, ${pluriel(ici.length, "ville")}.` : `${lieu} : aucune ${asm ? "assemblée" : "fiche"} pour l'instant.`;
-  $("#carteConseil").textContent = !cible ? "Cliquez sur un pays pour l'agrandir." : places.length ? `Cliquez sur une ville pour voir ses ${asm ? "assemblées" : "fiches"}.` : "";
-  $("#carteNote").textContent = hors.length ? `Position inconnue, non placées sur la carte : ${hors.map(v => `${v.nom} (${v.fiches})`).join(", ")}.` : "";
+  const nb = somme(ici, "fiches"), lieu = cible ? nomPays(cartePays) : T("Monde entier");
+  $("#carteResume").textContent = nb ? `${lieu}${DEUXPTS}${pluriel(nb, asm ? "assemblée" : "fiche")}, ${pluriel(ici.length, "ville")}.` : asm ? T`${lieu} : aucune assemblée pour l'instant.` : T`${lieu} : aucune fiche pour l'instant.`;
+  $("#carteConseil").textContent = !cible ? T("Cliquez sur un pays pour l'agrandir.") : places.length ? asm ? T("Cliquez sur une ville pour voir ses assemblées.") : T("Cliquez sur une ville pour voir ses fiches.") : "";
+  $("#carteNote").textContent = hors.length ? T`Position inconnue, non placées sur la carte : ${hors.map(v => `${v.nom} (${v.fiches})`).join(", ")}.` : "";
 }
 /* Cadre la carte sur un pays (« » = le monde) et montre ses villes à côté. */
 let changementZone = 0;
@@ -401,7 +405,7 @@ $("#zoomReset").addEventListener("click", () => { deplacer(0, 0, 1); $("#carteCa
   svg.addEventListener("mousemove", e => {
     const p = e.target.dataset.pays;
     if (!p || p === cartePays || doigts.size) { if (!e.target.classList.contains("bubble")) cacherTip(); return; }
-    montrerTip(e, p, [["Fiches", nombre(somme(villes().filter(v => v.pays === p), "fiches"))]]);
+    montrerTip(e, nomPays(p), [[T("Fiches"), nombre(somme(villes().filter(v => v.pays === p), "fiches"))]]);
   });
   svg.addEventListener("mouseleave", cacherTip);
 
@@ -466,7 +470,7 @@ const GR = { W: 460, H: 230, L: 38, R: 14, T: 14, B: 28 };
 function cadreGraphe(svg, maxV, xDe, annees) {
   svg.setAttribute("viewBox", `0 0 ${GR.W} ${GR.H}`);
   svg.replaceChildren();
-  const y = v => GR.T + (GR.H - GR.T - GR.B) * (1 - v / maxV), saut = Math.ceil(annees.length / 9);
+  const y = v => GR.T + (GR.H - GR.T - GR.B) * (1 - v / maxV), saut = Math.ceil(annees.length / 12);
   graduations(maxV).forEach(t => svg.append(s("line", { class: "ch-grid", x1: GR.L, y1: y(t), x2: GR.W - GR.R, y2: y(t) }),
     s("text", { class: "ch-tick", x: GR.L - 7, y: y(t) + 3.5, "text-anchor": "end" }, nombre(t))));
   annees.forEach((a, i) => { if ((annees.length - 1 - i) % saut === 0) svg.append(s("text", { class: "ch-tick", x: xDe(i), y: GR.H - 8, "text-anchor": "middle" }, a)); });
@@ -481,12 +485,12 @@ const tableau = (entetes, lignes) => h("table", null, h("thead", null, h("tr", n
 
 function afficherEvolution() {
   const data = parAnnee();
-  $("#evoTable").replaceChildren(tableau(["Année", "Arrivées", "Départs", "Total"], data.map(d => [d.annee, d.nb, d.partis, d.val])));
-  courbe($("#evoSvg"), data, d => [["Total", nombre(d.val)], ["Arrivées", nombre(d.nb)], ["Départs", nombre(d.partis)]]);
+  $("#evoTable").replaceChildren(tableau([T("Année"), T("Arrivées"), T("Départs"), T("Total")], data.map(d => [d.annee, d.nb, d.partis, d.val])));
+  courbe($("#evoSvg"), data, d => [[T("Total"), nombre(d.val)], [T("Arrivées"), nombre(d.nb)], [T("Départs"), nombre(d.partis)]]);
 }
 /* Total de chaque année ; `detail` donne les lignes de l'infobulle. */
 function courbe(svg, data, detail) {
-  if (data.length < 2) return grapheVide(svg, data.length ? "Une seule année de données pour l'instant." : "Pas encore de données datées.");
+  if (data.length < 2) return grapheVide(svg, data.length ? T("Une seule année de données pour l'instant.") : T("Pas encore de données datées."));
   const x = i => GR.L + (GR.W - GR.L - GR.R) * i / (data.length - 1);
   const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.val)), x, data.map(d => d.annee));
   const ligne = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d.val).toFixed(1)}`).join(" ");
@@ -495,12 +499,12 @@ function courbe(svg, data, detail) {
 }
 function afficherParAnnee() {
   const data = parAnnee();
-  $("#yearTable").replaceChildren(tableau(["Année", "Nouvelles personnes"], data.map(d => [d.annee, d.nb])));
-  histogramme($("#yearSvg"), data, "Nouvelles personnes");
+  $("#yearTable").replaceChildren(tableau([T("Année"), T("Nouvelles personnes")], data.map(d => [d.annee, d.nb])));
+  histogramme($("#yearSvg"), data, T("Nouvelles personnes"));
 }
 /* `ecrireValeur` met la valeur au-dessus de chaque barre, tant qu'il y a la place. */
-function histogramme(svg, data, nom, ecrireValeur = null) {
-  if (!data.length) return grapheVide(svg, "Pas encore de données datées.");
+function histogramme(svg, data, nom, ecrireValeur = null, placeMax = 7) {
+  if (!data.length) return grapheVide(svg, T("Pas encore de données datées."));
   const bande = (GR.W - GR.L - GR.R) / data.length, bw = Math.min(46, bande * .62), cx = i => GR.L + bande * (i + .5);
   const y = cadreGraphe(svg, Math.max(1, ...data.map(d => d.nb)), cx, data.map(d => d.annee)), base = y(0);
   data.forEach((d, i) => {
@@ -508,7 +512,7 @@ function histogramme(svg, data, nom, ecrireValeur = null) {
     const bx = cx(i) - bw / 2, haut = y(d.nb), r = Math.min(3, bw / 2, base - haut);
     svg.append(avecTip(s("path", { class: "ch-bar", d: `M${bx} ${base} V${haut + r} Q${bx} ${haut} ${bx + r} ${haut} H${bx + bw - r} Q${bx + bw} ${haut} ${bx + bw} ${haut + r} V${base} Z` }),
       String(d.annee), [[nom, ecrireValeur ? ecrireValeur(d.nb) : nombre(d.nb)]]));
-    if (ecrireValeur && data.length <= 7) svg.append(s("text", { class: "ch-val", x: cx(i), y: haut - 4, "text-anchor": "middle" }, ecrireValeur(d.nb)));
+    if (ecrireValeur && data.length <= placeMax) svg.append(s("text", { class: "ch-val", x: cx(i), y: haut - 4, "text-anchor": "middle" }, ecrireValeur(d.nb)));
   });
 }
 
@@ -525,8 +529,8 @@ function afficherListe(vs) {
   $("#fEffacer").hidden = !actif;
 
   const hote = $("#list"), anciens = filtres.ville && !q && !filtres.statut ? blocAnciens(filtres.ville) : null;
-  if (!ETAT.membres.length) return hote.replaceChildren(vide(suisAdmin() ? "Aucune fiche pour l'instant. Enregistrez la première personne rencontrée." : "Vous n'avez pas encore de fiche. Enregistrez une personne rencontrée.", btnAjouter("Nouvelle fiche", "add-membre")));
-  if (!res.length) return hote.replaceChildren(vide(anciens ? "Personne dans cette ville actuellement." : suisAdmin() ? "Aucune fiche ne correspond à ces filtres." : "Aucune de vos fiches ne correspond."), anciens || "");
+  if (!ETAT.membres.length) return hote.replaceChildren(vide(suisAdmin() ? T("Aucune fiche pour l'instant. Enregistrez la première personne rencontrée.") : T("Vous n'avez pas encore de fiche. Enregistrez une personne rencontrée."), btnAjouter(T("Nouvelle fiche"), "add-membre")));
+  if (!res.length) return hote.replaceChildren(vide(anciens ? T("Personne dans cette ville actuellement.") : suisAdmin() ? T("Aucune fiche ne correspond à ces filtres.") : T("Aucune de vos fiches ne correspond.")), anciens || "");
 
   const bloc = v => {
     const liste = parVille.get(v.nom).sort((a, b) => alpha(nomComplet(a), nomComplet(b))), k = compter(liste, "statut");
@@ -534,7 +538,7 @@ function afficherListe(vs) {
     let corps = null;
     const tete = h("button", { class: "city-head", type: "button" }, ico("chevron"), h("span", { class: "city-name" }, v.nom),
       h("span", { class: "city-meta" }, pluriel(liste.length, "fiche"),
-        h("span", { class: "mini-stack", "aria-hidden": "true", title: STATUTS.filter(x => k.get(x.nom)).map(x => `${k.get(x.nom)} ${x.nom.toLowerCase()}`).join(" · ") },
+        h("span", { class: "mini-stack", "aria-hidden": "true", title: STATUTS.filter(x => k.get(x.nom)).map(x => `${k.get(x.nom)} ${enMinuscule(T(x.nom))}`).join(" · ") },
           STATUTS.filter(x => k.get(x.nom)).map(x => h("i", { style: `background:${x.couleur};flex:${k.get(x.nom)}` })))));
     const n = h("div", { class: "city" }, tete);
     const ouvrir = oui => {                    // les lignes ne sont créées qu'à l'ouverture
@@ -547,7 +551,7 @@ function afficherListe(vs) {
     return n;
   };
   const listees = vs.filter(v => parVille.has(v.nom)), groupes = [...new Set(listees.map(v => v.pays))];
-  hote.replaceChildren(...groupes.flatMap(p => [groupes.length > 1 ? h("h3", { class: "titre-pays" }, p) : null, ...listees.filter(v => v.pays === p).map(bloc)]).filter(Boolean), anciens || "");
+  hote.replaceChildren(...groupes.flatMap(p => [groupes.length > 1 ? h("h3", { class: "titre-pays" }, nomPays(p)) : null, ...listees.filter(v => v.pays === p).map(bloc)]).filter(Boolean), anciens || "");
 }
 /* Qui était dans cette ville avant : partis ailleurs, ou partis de l'équipe. */
 function blocAnciens(ville) {
@@ -555,27 +559,27 @@ function blocAnciens(ville) {
     ...ETAT.passages.filter(p => p.ville === ville).map(p => [p.fin_le, membre(p.membre_id), periode(p.annee_debut, p.fin_le)]),
     ...ETAT.membres.filter(m => m.ville === ville && estParti(m)).map(m => [m.parti_le, m, periode(arriveeVille(m), m.parti_le)])
   ].filter(x => x[1]).sort((a, b) => b[0].localeCompare(a[0]));
-  return lignes.length ? h("div", { class: "anciens" }, h("h3", { class: "titre-pays" }, `Étaient à ${ville}`), lignes.map(([, m, quand]) =>
+  return lignes.length ? h("div", { class: "anciens" }, h("h3", { class: "titre-pays" }, T`Étaient à ${ville}`), lignes.map(([, m, quand]) =>
     h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) }, avatar(nomComplet(m), m.compte_id, "lg"),
       h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, quand)),
-      h("span", { class: "right" }, estParti(m) ? badgeDe(m) : h("span", { class: "sub" }, `maintenant à ${m.ville}`))))) : null;
+      h("span", { class: "right" }, estParti(m) ? badgeDe(m) : h("span", { class: "sub" }, T`maintenant à ${m.ville}`))))) : null;
 }
 const rencontreSeigneur = m => m.date_conversion ? fmtDate(m.date_conversion) : m.annee_conversion;
-const fmtMois = iso => dateObj(jour(iso)).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-const periode = (debut, fin) => debut ? `de ${debut} à ${fmtMois(fin)}` : `jusqu'à ${fmtMois(fin)}`;
+const fmtMois = iso => dateObj(jour(iso)).toLocaleDateString(LOC, { month: "long", year: "numeric" });
+const periode = (debut, fin) => debut ? T`de ${debut} à ${fmtMois(fin)}` : T`jusqu'à ${fmtMois(fin)}`;
 const arriveeVille = m => m.ville_depuis ? jour(m.ville_depuis).slice(0, 4) : passagesDe(m.id).length ? null : m.annee_integration;
 const inscrit = m => !!m.compte_id && m.compte_id === m.ajoute_par_id;      // fiche créée par la personne elle-même
 function ligneMembre(m, nPri, nCom) {
   return h("button", { class: "member", type: "button", onclick: () => ouvrirFiche(m.id) },
     avatar(nomComplet(m), m.compte_id, "lg"),
-    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, `${fmtCourt(m.date_rencontre)} · ${inscrit(m) ? "inscription sur le site" : `ajouté par ${m.ajoute_par}`}`)),
+    h("span", { class: "main" }, h("span", { class: "name" }, nomComplet(m)), h("span", { class: "sub" }, `${fmtCourt(m.date_rencontre)} · ${inscrit(m) ? T("inscription sur le site") : T`ajouté par ${m.ajoute_par}`}`)),
     h("span", { class: "right" },
-      nPri ? h("span", { class: "count-ico", title: `${pluriel(nPri, "sujet")} de prière en cours` }, ico("prier"), nPri) : null,
+      nPri ? h("span", { class: "count-ico", title: T`${pluriel(nPri, "sujet")} de prière en cours` }, ico("prier"), nPri) : null,
       nCom ? h("span", { class: "count-ico", title: pluriel(nCom, "commentaire") }, ico("bulle"), nCom) : null,
       badgeDe(m)));
 }
 const badge = (texte, couleur) => h("span", { class: "badge", style: `--c:${couleur}` }, h("i"), texte);
-const badgeDe = m => estParti(m) ? badge(`${PARTI} en ${jour(m.parti_le).slice(0, 4)}`, "var(--muted)") : badge(m.statut, couleurStatut(m.statut));
+const badgeDe = m => estParti(m) ? badge(T`${T(PARTI)} en ${jour(m.parti_le).slice(0, 4)}`, "var(--muted)") : badge(T(m.statut), couleurStatut(m.statut));
 
 function filtrer(champ, valeur) { filtres[champ] = valeur; villesOuvertes.clear(); }
 let tq;
@@ -597,12 +601,12 @@ function ouvrirFiche(id) {
   if (!deja) { memoriserFocus(); $("#cForm").reset(); }
   ficheOuverte = id;
   $("#dName").textContent = nomComplet(m);
-  $("#dSub").textContent = [m.ville, paysDe(m.ville) !== "France" ? paysDe(m.ville) : ""].filter(Boolean).join(", ");
+  $("#dSub").textContent = [m.ville, paysDe(m.ville) !== "France" ? nomPays(paysDe(m.ville)) : ""].filter(Boolean).join(", ");
 
   const pri = prieresDe(id).sort((a, b) => (a.exauce - b.exauce) || recent("confie_le")(a, b));
   const coms = commentairesDe(id).sort(recent("cree_le"));
 
-  const champ = h("input", { type: "text", class: "sujet-neuf", maxlength: "500", placeholder: "Nouveau sujet de prière", "aria-label": "Nouveau sujet de prière" });
+  const champ = h("input", { type: "text", class: "sujet-neuf", maxlength: "500", placeholder: T("Nouveau sujet de prière"), "aria-label": T("Nouveau sujet de prière") });
   if (ancien) champ.value = ancien.value;
   const ajouter = async () => {
     const texte = champ.value.trim();
@@ -612,10 +616,10 @@ function ouvrirFiche(id) {
       await rafraichir("prieres");
     }
   };
-  const btn = bouton("Ajouter", "", ajouter);
+  const btn = bouton(T("Ajouter"), "", ajouter);
   champ.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ajouter(); } });
 
-  const statut = h("select", { "aria-label": "Statut" }, STATUTS.map(x => new Option(x.nom, x.nom, false, x.nom === m.statut)));
+  const statut = h("select", { "aria-label": T("Statut") }, STATUTS.map(x => new Option(T(x.nom), x.nom, false, x.nom === m.statut)));
   statut.addEventListener("change", async () => {
     if (!await ecrire(statut, () => sb.from("membres").update({ statut: statut.value }).eq("id", id), ["membres"])) statut.value = m.statut;
   });
@@ -624,36 +628,36 @@ function ouvrirFiche(id) {
   const incomplet = !m.consentement && (m.nom || m.tel || m.email || m.note);
   const homonymes = m.nom ? ETAT.membres.filter(x => x.id !== id && norm(nomComplet(x)) === norm(nomComplet(m))) : [];
   const ici = arriveeVille(m), etape = (ville, quand, p) => h("li", null, h("b", null, ville), h("span", { class: "grow" }, quand),
-    p && peutCorriger(p.ajoute_par_id) ? btnIcone("supprimer", `Supprimer le passage à ${ville}`, async () => {
-      if (await confirmer(`Supprimer le passage à ${ville} ?`, "La personne n'apparaîtra plus parmi les anciens de cette ville.")) ecrire(null, () => sb.from("passages").delete().eq("id", p.id), ["passages"]);
+    p && peutCorriger(p.ajoute_par_id) ? btnIcone("supprimer", T`Supprimer le passage à ${ville}`, async () => {
+      if (await confirmer(T`Supprimer le passage à ${ville} ?`, T("La personne n'apparaîtra plus parmi les anciens de cette ville."))) ecrire(null, () => sb.from("passages").delete().eq("id", p.id), ["passages"]);
     }) : null);
 
   $("#dBody").replaceChildren(
-    h("dl", { class: "meta-list" }, ligne("Statut", statut),
-      ligne("Téléphone", coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne("E-mail", coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
-      ligne("Assemblée de maison", nomAssemblee(assemblee(m.assemblee_id))), ligne("Rencontre avec le Seigneur", rencontreSeigneur(m)), ligne("Arrivée dans l'équipe", m.annee_integration), m.parti_le ? ligne("Départ de l'équipe", fmtDate(m.parti_le)) : null,
-      ligne("Premier contact", fmtDate(m.date_rencontre)), ligne("Contexte", m.note),
-      ligne("Accord", m.consentement ? `Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? ` par ${m.consentement_par}` : ""}` : "Non recueilli"),
-      inscrit(m) ? ligne("Origine", "Inscription sur le site") : ligne("Ajouté par", m.ajoute_par)),
-    incomplet ? h("p", { class: "avis" }, "Cette fiche contient des coordonnées sans accord enregistré. Demandez l'accord de la personne, puis enregistrez sa fiche avec « Modifier ».") : "",
-    homonymes.length ? h("p", { class: "avis" }, "Une autre fiche porte ce nom : ", homonymes.map((x, i) => [i ? ", " : "", h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(x.id) }, x.ville)]).flat(),
-      ". S'il s'agit de la même personne, gardez une seule fiche et ajoutez-y sa ville précédente.") : "",
-    h("div", { class: "btn-ligne" }, h("button", { class: "btn sm", type: "button", onclick: () => ouvrirMembre(m) }, ico("modifier"), "Modifier"),
-      suisAdmin() ? h("button", { class: "btn sm", type: "button", onclick: () => exporterFiche(m) }, ico("telecharger"), "Exporter") : null,
-      suisAdmin() ? h("button", { class: "btn sm danger", type: "button", onclick: e => supprimerFiche(m, e.currentTarget) }, ico("supprimer"), "Supprimer") : null),
-    h("h3", null, "Villes"),
-    h("ul", { class: "journal" }, etape(m.ville, m.parti_le ? periode(ici, m.parti_le) : m.ville_depuis ? `depuis ${fmtMois(m.ville_depuis)}` : ici ? `depuis ${ici}` : "actuellement"),
+    h("dl", { class: "meta-list" }, ligne(T("Statut"), statut),
+      ligne(T("Téléphone"), coord(m.tel, "tel:" + (m.tel || "").replace(/[^\d+]/g, ""))), ligne(T("E-mail"), coord(m.email, "mailto:" + encodeURIComponent(m.email || "").replace("%40", "@"))),
+      ligne(T("Assemblée de maison"), nomAssemblee(assemblee(m.assemblee_id))), ligne(T("Rencontre avec le Seigneur"), rencontreSeigneur(m)), ligne(T("Arrivée dans l'équipe"), m.annee_integration), m.parti_le ? ligne(T("Départ de l'équipe"), fmtDate(m.parti_le)) : null,
+      ligne(T("Premier contact"), fmtDate(m.date_rencontre)), ligne(T("Contexte"), m.note),
+      ligne(T("Accord"), m.consentement ? T`Recueilli le ${fmtDate(m.consentement_le)}${m.consentement_par ? T` par ${m.consentement_par}` : ""}` : T("Non recueilli")),
+      inscrit(m) ? ligne(T("Origine"), T("Inscription sur le site")) : ligne(T("Ajouté par"), m.ajoute_par)),
+    incomplet ? h("p", { class: "avis" }, T("Cette fiche contient des coordonnées sans accord enregistré. Demandez l'accord de la personne, puis enregistrez sa fiche avec « Modifier ».")) : "",
+    homonymes.length ? h("p", { class: "avis" }, T("Une autre fiche porte ce nom : "), homonymes.map((x, i) => [i ? ", " : "", h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(x.id) }, x.ville)]).flat(),
+      T(". S'il s'agit de la même personne, gardez une seule fiche et ajoutez-y sa ville précédente.")) : "",
+    h("div", { class: "btn-ligne" }, h("button", { class: "btn sm", type: "button", onclick: () => ouvrirMembre(m) }, ico("modifier"), T("Modifier")),
+      suisAdmin() ? h("button", { class: "btn sm", type: "button", onclick: () => exporterFiche(m) }, ico("telecharger"), T("Exporter")) : null,
+      suisAdmin() ? h("button", { class: "btn sm danger", type: "button", onclick: e => supprimerFiche(m, e.currentTarget) }, ico("supprimer"), T("Supprimer")) : null),
+    h("h3", null, T("Villes")),
+    h("ul", { class: "journal" }, etape(m.ville, m.parti_le ? periode(ici, m.parti_le) : m.ville_depuis ? T`depuis ${fmtMois(m.ville_depuis)}` : ici ? T`depuis ${ici}` : T("actuellement")),
       passagesDe(id).map(p => etape(p.ville, periode(p.annee_debut, p.fin_le), p))),
-    bouton("Ajouter une ville précédente", "sm", () => ouvrirPassage(m)),
-    h("h3", null, "Sujets de prière"),
+    bouton(T("Ajouter une ville précédente"), "sm", () => ouvrirPassage(m)),
+    suisAdmin() || pri.length ? h("h3", null, T("Sujets de prière")) : null,
     h("div", null, pri.map(p => lignePriere(p, null))),
-    h("div", { class: "line-form" }, champ, btn),
-    h("h3", null, "Commentaires"),
+    suisAdmin() ? h("div", { class: "line-form" }, champ, btn) : null,
+    h("h3", null, T("Commentaires")),
     h("div", null, coms.length ? coms.map(c => h("div", { class: "comment" }, avatar(c.auteur, c.auteur_id, "lg"),
       h("div", { class: "grow" }, h("div", { class: "meta" }, h("b", null, c.auteur), ` · ${fmtDate(c.cree_le)}`), h("div", { class: "txt" }, c.texte)),
-      peutCorriger(c.auteur_id) ? btnIcone("supprimer", "Supprimer ce commentaire", async () => {
-        if (await confirmer("Supprimer ce commentaire ?", c.texte.slice(0, 160))) ecrire(null, () => sb.from("commentaires").delete().eq("id", c.id), ["commentaires"]);
-      }) : null)) : h("div", { class: "muted-line" }, "Aucun commentaire pour l'instant.")));
+      peutCorriger(c.auteur_id) ? btnIcone("supprimer", T("Supprimer ce commentaire"), async () => {
+        if (await confirmer(T("Supprimer ce commentaire ?"), c.texte.slice(0, 160))) ecrire(null, () => sb.from("commentaires").delete().eq("id", c.id), ["commentaires"]);
+      }) : null)) : h("div", { class: "muted-line" }, T("Aucun commentaire pour l'instant."))));
   if (avaitFocus) champ.focus();
 
   if (!deja) {
@@ -665,10 +669,10 @@ function ouvrirFiche(id) {
   }
 }
 async function supprimerFiche(m, btn) {
-  if (!await confirmer(`Supprimer la fiche de ${nomComplet(m)} ?`, "La fiche, ses commentaires et ses sujets de prière seront effacés définitivement.")) return;
+  if (!await confirmer(T`Supprimer la fiche de ${nomComplet(m)} ?`, T("La fiche, ses commentaires et ses sujets de prière seront effacés définitivement."))) return;
   if (!await ecrire(btn, () => sb.from("membres").delete().eq("id", m.id))) return;
   fermerTout();
-  toast("Fiche supprimée.");
+  toast(T("Fiche supprimée."));
   rafraichir("membres", "commentaires", "prieres");
 }
 
@@ -690,7 +694,7 @@ $$("[data-annee]").forEach(n => { n.min = 1900; n.max = new Date().getFullYear()
 function majDemenagement() {
   const f = $("#membreForm"), change = !!ficheEditee && !!f.ville.value.trim() && villeExacte(f)?.ville !== ficheEditee.ville;
   $("#champDemenage").hidden = !change;
-  if (change) $("#demenageNote").textContent = `Avec une date, le passage à ${ficheEditee.ville} reste noté. Laissez vide si c'est une simple correction. Pensez aussi à changer l'assemblée de maison.`;
+  if (change) $("#demenageNote").textContent = T`Avec une date, le passage à ${ficheEditee.ville} reste noté. Laissez vide si c'est une simple correction. Pensez aussi à changer l'assemblée de maison.`;
   else f.demenage.value = "";
 }
 ["membreForm", "passageForm", "sortieForm", "assembleeForm"].forEach(id => lierVilleLibre($("#" + id)));
@@ -740,9 +744,9 @@ function ouvrirMembre(m) {
   const f = $("#membreForm");
   f.reset();
   ficheEditee = m;
-  $("#mMembreT").textContent = m ? `Modifier ${nomComplet(m)}` : "Nouvelle fiche";
+  $("#mMembreT").textContent = m ? T`Modifier ${nomComplet(m)}` : T("Nouvelle fiche");
   remplirVilles(f, m ? m.ville : filtres.ville);
-  options($(".statut-choice", f), ["Jeune converti", "Membre", "Rétrograde"].map(x => [x, x]));
+  options($(".statut-choice", f), ["Jeune converti", "Membre", "Rétrograde"].map(x => [T(x), x]));
   const dirige = m?.statut === "Dirigeant d'assemblée";
   f.statut.value = dirige ? "Membre" : m ? m.statut : "Jeune converti";
   if (m) f.dirigeant.value = dirige ? "oui" : "non";
@@ -754,7 +758,7 @@ function ouvrirMembre(m) {
   remplirAssemblees(f, m?.assemblee_id);
   if (m) f.nomComplet.value = nomComplet(m);
   if (m) ["tel", "email", "note", "date_conversion", "annee_conversion", "annee_integration"].forEach(k => { f[k].value = m[k] || ""; });
-  $("#champPriere").hidden = !!m;
+  $("#champPriere").hidden = !!m || !suisAdmin();
   $(".err", f).textContent = "";
   majDemenagement();
   ouvrirModal("mMembre");
@@ -772,9 +776,9 @@ $("#membreForm").addEventListener("submit", async e => {
   const dirige = f.dirigeant.value === "oui", asmNom = g("assembleeNom").replace(/\s+/g, " "), avant = assemblee(m?.assemblee_id);
   const saisie = { ...perso, prenom, statut: dirige ? "Dirigeant d'assemblée" : g("statut"), consentement: accord, assemblee_id: dirige ? null : f.assemblee.value || null,
     annee_integration: entier(g("annee_integration")) || null, parti_le: g("parti_le") || null };
-  if (!saisie.prenom) { err.textContent = "Indiquez le prénom et le nom."; return; }
-  if (dirige && !asmNom && f.assembleeNom.required) { err.textContent = "Indiquez le nom de son assemblée."; return; }
-  if (saisie.parti_le && saisie.annee_integration > Number(saisie.parti_le.slice(0, 4))) { err.textContent = "Le départ de l'équipe ne peut pas précéder l'arrivée."; return; }
+  if (!saisie.prenom) { err.textContent = T("Indiquez le prénom et le nom."); return; }
+  if (dirige && !asmNom && f.assembleeNom.required) { err.textContent = T("Indiquez le nom de son assemblée."); return; }
+  if (saisie.parti_le && saisie.annee_integration > Number(saisie.parti_le.slice(0, 4))) { err.textContent = T("Le départ de l'équipe ne peut pas précéder l'arrivée."); return; }
   e.submitter.disabled = true;
   const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
   e.submitter.disabled = false;
@@ -783,13 +787,13 @@ $("#membreForm").addEventListener("submit", async e => {
   if (m && choix.ville !== m.ville && g("demenage")) saisie.ville_depuis = g("demenage");
   const nomNeuf = norm(`${saisie.prenom} ${saisie.nom || ""}`);
   if (saisie.nom && ETAT.membres.some(x => x.id !== m?.id && x.ville === choix.ville && norm(nomComplet(x)) === nomNeuf)) {
-    err.textContent = `Une fiche existe déjà à ce nom pour ${choix.ville}.`; return;
+    err.textContent = T`Une fiche existe déjà à ce nom pour ${choix.ville}.`; return;
   }
   const connue = !m && dejaConnue(saisie);
   if (connue) {
-    const suite = await demander({ titre: `${nomComplet(connue)} a déjà une fiche à ${connue.ville}`, oui: "Ouvrir sa fiche", non: "C'est une autre personne",
-      texte: connue.compte_id ? "Cette personne est inscrite sur le site. Si c'est bien elle, demandez-lui d'actualiser sa ville et son statut : clic sur son nom, puis « Modifier mes informations ». Vous pouvez aussi le faire sur sa fiche."
-        : "Si c'est bien elle, ne créez pas une deuxième fiche. Sur la sienne, « Modifier » change sa ville, et « Ajouter une ville précédente » note où elle était avant." });
+    const suite = await demander({ titre: T`${nomComplet(connue)} a déjà une fiche à ${connue.ville}`, oui: T("Ouvrir sa fiche"), non: T("C'est une autre personne"),
+      texte: connue.compte_id ? T("Cette personne est inscrite sur le site. Si c'est bien elle, demandez-lui d'actualiser sa ville et son statut : clic sur son nom, puis « Modifier mes informations ». Vous pouvez aussi le faire sur sa fiche.")
+        : T("Si c'est bien elle, ne créez pas une deuxième fiche. Sur la sienne, « Modifier » change sa ville, et « Ajouter une ville précédente » note où elle était avant.") });
     if (suite === null) return;
     if (suite) { f.reset(); ouvrirFiche(connue.id); return; }
   }
@@ -804,7 +808,7 @@ $("#membreForm").addEventListener("submit", async e => {
   f.reset();
   fermerTout();
   await rafraichir("villes", "assemblees", "membres", "prieres", "passages");
-  toast(m ? "Fiche mise à jour." : "Fiche enregistrée.");
+  toast(m ? T("Fiche mise à jour.") : T("Fiche enregistrée."));
   ouvrirFiche(res.data.id);
 });
 
@@ -814,7 +818,7 @@ function ouvrirPassage(m) {
   const f = $("#passageForm");
   f.reset();
   passageDe = m.id;
-  $("#mPassageT").textContent = `Où était ${nomComplet(m)} avant ?`;
+  $("#mPassageT").textContent = T`Où était ${nomComplet(m)} avant ?`;
   remplirVilles(f, "");
   f.fin.max = aujourdhui();
   $(".err", f).textContent = "";
@@ -824,7 +828,7 @@ $("#passageForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, err = $(".err", f), btn = e.submitter, id = passageDe, debut = entier(f.annee.value) || null, fin = f.fin.value;
   err.textContent = "";
-  if (debut > Number(fin.slice(0, 4))) { err.textContent = "Le départ ne peut pas précéder l'arrivée."; return; }
+  if (debut > Number(fin.slice(0, 4))) { err.textContent = T("Le départ ne peut pas précéder l'arrivée."); return; }
   btn.disabled = true;
   const choix = await villeChoisie(f).catch(x => ({ erreur: traduire(x) }));
   btn.disabled = false;
@@ -833,7 +837,7 @@ $("#passageForm").addEventListener("submit", async e => {
   f.reset();
   fermerTout();
   await rafraichir("villes", "passages");
-  toast("Ville précédente enregistrée.");
+  toast(T("Ville précédente enregistrée."));
   ouvrirFiche(id);
 });
 
@@ -841,20 +845,20 @@ $("#passageForm").addEventListener("submit", async e => {
 const importunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "nombre");
 const tempsImportunite = id => somme(ETAT.importunites.filter(x => x.priere_id === id), "minutes");
 /* « 20 fois · 1 h 30 », sans la partie restée vide. */
-const libelleImportunite = (fois, min) => [fois || !min ? `${nombre(fois)} fois` : "", min ? fmtDuree(min) : ""].filter(Boolean).join(" · ");
+const libelleImportunite = (fois, min) => [fois || !min ? T`${nombre(fois)} fois` : "", min ? fmtDuree(min) : ""].filter(Boolean).join(" · ");
 /* « 120 / 1 000 fois · 1 h 30 » quand un objectif est fixé. */
 function resumeImportunite(p) {
   const fois = importunite(p.id), min = tempsImportunite(p.id);
-  return p.importunite_cible ? `${nombre(fois)} / ${nombre(p.importunite_cible)} fois${min ? ` · ${fmtDuree(min)}` : ""}` : libelleImportunite(fois, min);
+  return p.importunite_cible ? T`${nombre(fois)} / ${nombre(p.importunite_cible)} fois${min ? ` · ${fmtDuree(min)}` : ""}` : libelleImportunite(fois, min);
 }
-const avancementImportunite = p => barreObjectif(importunite(p.id), p.importunite_cible, n => `${nombre(n)} fois`, "Objectif d'importunité");
+const avancementImportunite = p => barreObjectif(importunite(p.id), p.importunite_cible, n => T`${nombre(n)} fois`, T("Objectif d'importunité"));
 /* Barre d'avancement d'un objectif compté en nombre. Rien sans objectif. */
 function barreObjectif(fait, cible, unite, nom) {
   if (!cible) return null;
   const pct = Math.min(100, fait / cible * 100), atteint = fait >= cible;
   return h("div", { class: "imp-cible obj" + (atteint ? " reached" : "") },
     h("div", { class: "bar", role: "progressbar", "aria-label": nom, "aria-valuenow": Math.floor(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: `width:${pct}%` })),
-    h("span", { class: "obj-sous" }, atteint ? "Objectif atteint" : `${Math.floor(pct)} % · encore ${unite(cible - fait)}`));
+    h("span", { class: "obj-sous" }, atteint ? T("Objectif atteint") : T`${Math.floor(pct)} % · encore ${unite(cible - fait)}`));
 }
 /* Total prié : durée × participants. */
 const heuresPriees = x => Number(x.heures) * (x.participants || 1);
@@ -876,15 +880,15 @@ function afficherImportunite() {
   if (!p) return;
   const l = ETAT.importunites.filter(x => x.priere_id === p.id).sort(recent("cree_le"));
   $("#impSujet").textContent = p.texte;
-  const maitre = peutCorriger(p.auteur_id), cible = p.importunite_cible;
+  const maitre = suisAdmin(), cible = p.importunite_cible;
   $("#impObjectif").hidden = !cible && !maitre;
-  $("#impObjectifTxt").textContent = cible ? `Objectif : ${nombre(cible)} fois` : "Aucun objectif fixé";
+  $("#impObjectifTxt").textContent = cible ? T`Objectif : ${nombre(cible)} fois` : T("Aucun objectif fixé");
   $("#impAvance").replaceChildren(avancementImportunite(p) || "");
   $("#btnCible").hidden = !maitre || !$("#impCibleForm").hidden;
-  $("#btnCible").textContent = cible ? "Modifier" : "Fixer un objectif";
-  $("#impTotal").textContent = l.length ? `Total : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
+  $("#btnCible").textContent = cible ? T("Modifier") : T("Fixer un objectif");
+  $("#impTotal").textContent = l.length ? T`Total : ${libelleImportunite(importunite(p.id), tempsImportunite(p.id))}, par ${pluriel(new Set(l.map(x => x.auteur_id || x.auteur)).size, "personne")}.` : "";
   $("#impListe").replaceChildren(...l.map(x => h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("b", null, libelleImportunite(x.nombre, x.minutes || 0)), h("span", { class: "grow" }, x.auteur),
-    peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${libelleImportunite(x.nombre, x.minutes || 0)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
+    peutCorriger(x.auteur_id) ? btnIcone("supprimer", T`Supprimer ${libelleImportunite(x.nombre, x.minutes || 0)}, ${x.auteur}`, () => ecrire(null, () => sb.from("importunites").delete().eq("id", x.id), ["importunites"], $("#impForm .err"))) : null)));
 }
 function voirCible(oui) {
   const f = $("#impCibleForm");
@@ -901,28 +905,30 @@ $("#impCibleForm").addEventListener("submit", async e => {
   if (!await ecrire(e.submitter, () => sb.from("prieres").update({ importunite_cible: n || null }).eq("id", sujetImportunite), ["prieres"], err)) return;
   voirCible(false);
   afficherImportunite();
-  toast(n ? `Objectif : ${nombre(n)} fois.` : "Objectif retiré.");
+  toast(n ? T`Objectif : ${nombre(n)} fois.` : T("Objectif retiré."));
 });
 $("#impForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, nb = entier(f.nombre.value), minutes = entier(f.heures.value) * 60 + entier(f.minutes.value), id = sujetImportunite;
-  if (!nb && !minutes) { $(".err", f).textContent = "Indiquez un nombre de fois, un temps, ou les deux."; return; }
+  if (!nb && !minutes) { $(".err", f).textContent = T("Indiquez un nombre de fois, un temps, ou les deux."); return; }
   if (!await ecrire(e.submitter, () => sb.from("importunites").insert({ priere_id: id, nombre: nb, minutes, auteur: moi.nom, auteur_id: moi.id }), ["importunites"], $(".err", f))) return;
   f.reset();
   fermerTout();
-  toast(`Importunité ajoutée : ${libelleImportunite(nb, minutes)}. Total : ${libelleImportunite(importunite(id), tempsImportunite(id))}.`);
+  toast(T`Importunité ajoutée : ${libelleImportunite(nb, minutes)}. Total : ${libelleImportunite(importunite(id), tempsImportunite(id))}.`);
 });
 function lignePriere(p, m) {
   const fait = !!p.exauce;
-  const bEx = bouton(fait ? "Rouvrir" : "Exaucé", "sm", () => ecrire(bEx, () => sb.from("prieres").update({ exauce: !fait, exauce_le: fait ? null : aujourdhui() }).eq("id", p.id), ["prieres"]));
+  const bEx = bouton(fait ? T("Rouvrir") : T("Exaucé"), "sm", () => ecrire(bEx, () => sb.from("prieres").update({ exauce: !fait, exauce_le: fait ? null : aujourdhui() }).eq("id", p.id), ["prieres"]));
   return h("div", { class: "pray-line" + (fait ? " done" : "") },
     h("div", { class: "body" }, h("div", { class: "txt" }, p.texte),
-      h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : "Toute l'équipe · ",
-        `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
-      h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${resumeImportunite(p)}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, resumeImportunite(p)), fait ? null : ico("plus")),
+      h("div", { class: "pl-who" }, m ? [h("button", { class: "lien", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), `, ${m.ville} · `] : p.membre_id ? null : T("Toute l'équipe · "),
+        `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? T` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
+      fait ? h("button", { class: "imp", type: "button", "aria-label": T`Importunité : ${resumeImportunite(p)}. ${T("Voir le détail")}`, onclick: () => ouvrirImportunite(p) }, T("Importunité : "), h("b", null, resumeImportunite(p)))
+        : h("div", { class: "imp-bilan" }, T("Déjà prié ensemble : "), h("b", null, resumeImportunite(p))),
       avancementImportunite(p)),
-    h("div", { class: "act" }, peutCorriger(p.auteur_id) ? bEx : null, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
-      if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
+    h("div", { class: "act" }, fait ? null : bouton([ico("plus"), T("Faire mon compte rendu")], "primary imp-faire", () => ouvrirImportunite(p), { "aria-label": T("Faire mon compte rendu") + DEUXPTS + p.texte.slice(0, 80) }),
+      suisAdmin() ? bEx : null, peutCorriger(p.auteur_id) ? btnIcone("supprimer", T("Supprimer ce sujet"), async () => {
+      if (await confirmer(T("Supprimer ce sujet de prière ?"), p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
     }) : null));
 }
 
@@ -944,33 +950,44 @@ function afficherPrier() {
   const enCours = ETAT.prieres.filter(p => !p.exauce).sort(recent("confie_le")), exauces = ETAT.prieres.filter(p => p.exauce).sort(recent("exauce_le"));
   const heures = ETAT.priere_heures, tempsPrie = somme(ETAT.importunites, "minutes"), temps = tousLesTemps();
   kpis("#kpiPrier", [
-    ["Total global de prière", `${fmtTotalH(totalHeures(temps))} h`, tempsPrie ? `${fmtTotalH(totalHeures(temps) - tempsPrie / 60)} h de temps de prière + ${fmtDuree(tempsPrie)} d'importunité` : `${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
-    ["Heures ce mois-ci", `${fmtTotalH(totalHeures(temps.filter(x => x.date.slice(0, 7) === moisCourant())))} h`, new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })],
-    ["Importunité", somme(ETAT.importunites, "nombre"), `fois${tempsPrie ? `, ${fmtDuree(tempsPrie)} de prière` : ""} · ${pluriel(enCours.length, "sujet en cours", "sujets en cours")}`],
-    ["Sujets exaucés", exauces.length, exauces.length ? `le dernier le ${fmtCourt(exauces[0].exauce_le)}` : "aucun pour l'instant"]
+    [T("Total global de prière"), `${fmtTotalH(totalHeures(temps))} h`, tempsPrie ? T`${fmtTotalH(totalHeures(temps) - tempsPrie / 60)} h de temps de prière + ${fmtDuree(tempsPrie)} d'importunité` : T`${pluriel(heures.length, "temps de prière", "temps de prière")}, durée × participants`],
+    [T("Heures ce mois-ci"), `${fmtTotalH(totalHeures(temps.filter(x => x.date.slice(0, 7) === moisCourant())))} h`, new Date().toLocaleDateString(LOC, { month: "long", year: "numeric" })],
+    [T("Importunité"), somme(ETAT.importunites, "nombre"), T`fois${tempsPrie ? T`, ${fmtDuree(tempsPrie)} de prière` : ""} · ${pluriel(enCours.length, "sujet en cours", "sujets en cours")}`],
+    [T("Sujets exaucés"), exauces.length, exauces.length ? T`le dernier le ${fmtCourt(exauces[0].exauce_le)}` : T("aucun pour l'instant")]
   ]);
-  $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet en cours.")]));
-  $("#prayDone").replaceChildren(...(exauces.length ? exauces.map(p => lignePriere(p, membre(p.membre_id))) : [vide("Aucun sujet exaucé pour l'instant.")]));
+  $("#prayList").replaceChildren(...(enCours.length ? enCours.map(p => lignePriere(p, membre(p.membre_id))) : [vide(T("Aucun sujet en cours."))]));
+  $("#prayDone").replaceChildren(...(exauces.length ? exauces.map(p => lignePriere(p, membre(p.membre_id))) : [vide(T("Aucun sujet exaucé pour l'instant."))]));
 
   if (!$("#mImportunite").hidden) afficherImportunite();
 
   const objs = ETAT.objectifs.slice().sort((a, b) => (a.cree_le || "").localeCompare(b.cree_le || "")), parObj = new Map();
   heures.forEach(x => parObj.set(x.objectif_id || "", (parObj.get(x.objectif_id || "") || 0) + heuresPriees(x)));
-  options($("#heureObjectif"), [["Sans objectif", ""], ...objs.map(o => [o.nom, o.id])]);
-  options($("#objChoix"), [["Tous les objectifs", ""], ...objs.map(o => [o.nom, o.id])]);
+  options($("#heureObjectif"), [[T("Sans objectif"), ""], ...objs.map(o => [o.nom, o.id])]);
+  options($("#objChoix"), [[T("Tous les objectifs"), ""], ...objs.map(o => [o.nom, o.id])]);
   $("#champObjChoix").hidden = !objs.length;
   const choisi = objs.find(o => o.id === $("#objChoix").value);
-  $("#objList").replaceChildren(...(choisi ? [carteObjectif(choisi, parObj.get(choisi.id) || 0), h("button", { class: "lien", type: "button", onclick: () => choisirObjectif("") }, "Voir tous les objectifs")] : [ objs.length ? recapObjectifs(objs, parObj) : h("div", { class: "muted-line" }, "Aucun objectif pour l'instant.")]));
+  $("#objList").replaceChildren(...(choisi ? [carteObjectif(choisi, parObj.get(choisi.id) || 0), h("button", { class: "lien", type: "button", onclick: () => choisirObjectif("") }, T("Voir tous les objectifs"))] : [ objs.length ? recapObjectifs(objs, parObj) : h("div", { class: "muted-line" }, T("Aucun objectif pour l'instant."))]));
 
   afficherHeuresAnnees();
 
-  const derniers = heures.slice().sort((a, b) => recent("date_priere")(a, b) || recent("cree_le")(a, b)).slice(0, 12);
+  /* Chacun note ses propres heures ; un administrateur note aussi celles d'un groupe. */
+  const admin = suisAdmin(), miennes = heures.filter(x => x.auteur_id === moi.id && (x.participants || 1) === 1).map(x => ({ date: jour(x.date_priere), h: Number(x.heures) }))
+    .concat(ETAT.importunites.filter(x => x.auteur_id === moi.id && x.minutes).map(x => ({ date: isoJour(new Date(x.cree_le)), h: x.minutes / 60 })));
+  $("#heureAide").textContent = admin ? T("Total prié = durée × nombre de participants. Le temps d'importunité s'y ajoute tout seul.")
+    : T("Notez vos heures de prière : elles s'ajoutent à celles de toute l'équipe. Votre temps d'importunité est déjà compté, ne le notez pas ici.");
+  $("#mesHeures").replaceChildren(T("Mes heures de prière : "), h("b", null, `${fmtH(Math.round(totalHeures(miennes) * 100) / 100)} h`), " · ", T`${fmtH(Math.round(totalHeures(miennes.filter(x => x.date.startsWith(moisCourant()))) * 100) / 100)} h ce mois-ci`);
+  $("#champGens").hidden = !admin;
+  fHeure.participants.required = admin;
+  fHeure.classList.toggle("perso", !admin);
+  $("#voirJournalTxt").textContent = admin ? T("Afficher le détail des temps de prière") : T("Afficher mes temps de prière");
+
+  const derniers = heures.filter(x => admin || x.auteur_id === moi.id).sort((a, b) => recent("date_priere")(a, b) || recent("cree_le")(a, b)).slice(0, 12);
   $("#heureJournal").replaceChildren(...(derniers.length ? derniers.map(x => h("li", null,
     h("span", { class: "j-date" }, fmtCourt(x.date_priere)), h("b", null, `${fmtH(heuresPriees(x))} h`),
-    h("span", { class: "grow" }, [`${pluriel(x.participants || 1, "participant")} × ${fmtH(Number(x.heures))} h`, x.debut_le && x.fin_le ? `${fmtHeure(x.debut_le)} à ${fmtHeure(x.fin_le)}` : "", objs.find(o => o.id === x.objectif_id)?.nom || ""].filter(Boolean).join(" · ")),
-    suisAdmin() ? btnIcone("supprimer", "Supprimer ce temps de prière", async () => {
-      if (await confirmer("Supprimer ce temps de prière ?", `${fmtH(heuresPriees(x))} h, le ${fmtDate(x.date_priere)}.`)) ecrire(null, () => sb.from("priere_heures").delete().eq("id", x.id), ["priere_heures"]);
-    }) : null)) : [h("li", { class: "muted-line" }, "Aucun temps de prière enregistré.")]));
+    h("span", { class: "grow" }, [admin ? `${pluriel(x.participants || 1, "participant")} × ${fmtH(Number(x.heures))} h` : "", x.debut_le && x.fin_le ? `${fmtHeure(x.debut_le)} – ${fmtHeure(x.fin_le)}` : "", objs.find(o => o.id === x.objectif_id)?.nom || "", admin ? x.auteur : ""].filter(Boolean).join(" · ")),
+    peutCorriger(x.auteur_id) ? btnIcone("supprimer", T("Supprimer ce temps de prière"), async () => {
+      if (await confirmer(T("Supprimer ce temps de prière ?"), T`${fmtH(heuresPriees(x))} h, le ${fmtDate(x.date_priere)}.`)) ecrire(null, () => sb.from("priere_heures").delete().eq("id", x.id), ["priere_heures"]);
+    }) : null)) : [h("li", { class: "muted-line" }, T("Aucun temps de prière enregistré."))]));
   $("#btnResetHeures").hidden = !suisAdmin() || !heures.length;
 }
 
@@ -987,10 +1004,10 @@ function recapObjectifs(objs, parObj) {
       cible ? h("span", { class: "bar" }, h("i", { style: `width:${pct}%` })) : null, cible ? h("span", { class: "pct" }, `${Math.floor(pct)} %`) : null));
   };
   return h("div", { class: "recap" },
-    h("p", { class: "recap-total" }, h("b", null, `${fmtH(total)} h`), ` priées, ${pluriel(objs.length, "objectif")}`),
+    h("p", { class: "recap-total" }, h("b", null, `${fmtH(total)} h`), T` priées, ${pluriel(objs.length, "objectif")}`),
     h("ul", null, (tousObjectifs ? tries : tries.slice(0, COURT)).map(ligne)),
-    objs.length > COURT ? bouton(tousObjectifs ? "Voir moins" : `Voir les ${objs.length} objectifs`, "sm", () => { tousObjectifs = !tousObjectifs; afficherPrier(); }) : null,
-    sans || imp ? h("p", { class: "consigne" }, `Dont ${[sans ? `${fmtH(sans)} h sans objectif` : "", imp ? `${fmtDuree(imp)} d'importunité` : ""].filter(Boolean).join(" et ")}.`) : null);
+    objs.length > COURT ? bouton(tousObjectifs ? T("Voir moins") : T`Voir les ${objs.length} objectifs`, "sm", () => { tousObjectifs = !tousObjectifs; afficherPrier(); }) : null,
+    sans || imp ? h("p", { class: "consigne" }, T`Dont ${[sans ? T`${fmtH(sans)} h sans objectif` : "", imp ? T`${fmtDuree(imp)} d'importunité` : ""].filter(Boolean).join(T(" et "))}.`) : null);
 }
 function choisirObjectif(id) { $("#objChoix").value = id; afficherPrier(); $("#objChoix").focus({ preventScroll: true }); }
 $("#objChoix").addEventListener("change", afficherPrier);
@@ -1001,27 +1018,32 @@ function voirFormObjectif(oui) {
 }
 $("#btnObjectif").addEventListener("click", () => voirFormObjectif($("#objForm").hidden));
 /* Heures priées, année par année, jusqu'à l'année en cours. */
-function afficherHeuresAnnees() {
+function heuresParAnnee() {
   const l = tousLesTemps().map(x => ({ annee: Number(x.date.slice(0, 4)), h: x.h })).filter(x => x.annee), data = [];
-  $("#heuresAnnees").hidden = !l.length;
-  if (!l.length) return;
+  if (!l.length) return data;
   const annees = l.map(x => x.annee), max = Math.max(new Date().getFullYear(), ...annees);
   for (let y = Math.max(Math.min(...annees), max - 60); y <= max; y++) {
     const ici = l.filter(x => x.annee === y);
     data.push({ annee: y, nb: Math.round(ici.reduce((t, x) => t + x.h, 0) * 100) / 100, temps: ici.length });
   }
-  histogramme($("#heuresAnSvg"), data, "Heures priées", v => `${fmtH(v)} h`);
-  $("#heuresAnTable").replaceChildren(tableau(["Année", "Heures priées", "Temps de prière"], data.slice().reverse().map(d => [d.annee, d.nb, d.temps])));
+  return data;
+}
+function afficherHeuresAnnees() {
+  const data = heuresParAnnee();
+  $("#heuresAnnees").hidden = !data.length;
+  if (!data.length) return;
+  histogramme($("#heuresAnSvg"), data, T("Heures priées"), v => `${fmtH(v)} h`);
+  $("#heuresAnTable").replaceChildren(tableau([T("Année"), T("Heures priées"), T("Temps de prière")], data.slice().reverse().map(d => [d.annee, d.nb, d.temps])));
 }
 function carteObjectif(o, heures) {
   const cible = Number(o.cible) || 0, pct = cible ? Math.min(100, heures / cible * 100) : 0, atteint = cible > 0 && heures >= cible;
   return h("div", { class: "obj" + (atteint ? " reached" : "") },
     h("div", { class: "obj-top" }, h("span", { class: "nom" }, o.nom), h("span", { class: "val" }, h("b", null, fmtH(heures)), cible ? ` / ${fmtH(cible)} h` : " h"),
-      suisAdmin() ? btnIcone("supprimer", `Supprimer l'objectif ${o.nom}`, async () => {
-        if (await confirmer(`Supprimer l'objectif « ${o.nom} » ?`, "Les heures déjà comptées restent dans le total, sans objectif.")) ecrire(null, () => sb.from("objectifs").delete().eq("id", o.id), ["objectifs", "priere_heures"]);
+      suisAdmin() ? btnIcone("supprimer", T`Supprimer l'objectif ${o.nom}`, async () => {
+        if (await confirmer(T`Supprimer l'objectif « ${o.nom} » ?`, T("Les heures déjà comptées restent dans le total, sans objectif."))) ecrire(null, () => sb.from("objectifs").delete().eq("id", o.id), ["objectifs", "priere_heures"]);
       }) : null),
     cible ? h("div", { class: "bar", role: "progressbar", "aria-label": o.nom, "aria-valuenow": Math.round(pct), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: `width:${pct}%` })) : null,
-    cible ? h("div", { class: "obj-sous" }, atteint ? "Objectif atteint" : `${Math.floor(pct)} % · encore ${fmtH(cible - heures)} h`) : null);
+    cible ? h("div", { class: "obj-sous" }, atteint ? T("Objectif atteint") : T`${Math.floor(pct)} % · encore ${fmtH(cible - heures)} h`) : null);
 }
 
 $("#prForm").addEventListener("submit", async e => {
@@ -1032,11 +1054,11 @@ $("#prForm").addEventListener("submit", async e => {
   let membre_id = null;
   if (lie) {
     const trouves = ETAT.membres.filter(x => norm(`${nomComplet(x)}, ${x.ville}`) === lie || norm(nomComplet(x)) === lie);
-    if (!trouves.length) { err.textContent = "Personne introuvable. Choisissez un nom dans la liste, ou laissez vide pour toute l'équipe."; return; }
-    if (trouves.length > 1) { err.textContent = "Plusieurs personnes portent ce nom : choisissez celle de la bonne ville dans la liste."; return; }
+    if (!trouves.length) { err.textContent = T("Personne introuvable. Choisissez un nom dans la liste, ou laissez vide pour toute l'équipe."); return; }
+    if (trouves.length > 1) { err.textContent = T("Plusieurs personnes portent ce nom : choisissez celle de la bonne ville dans la liste."); return; }
     membre_id = trouves[0].id;
   }
-  if (await ecrire(e.submitter, () => sb.from("prieres").insert({ membre_id, texte, importunite_cible: entier(f.cible.value) || null, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }), ["prieres"], err)) f.reset();
+  if (await ecrire(e.submitter, () => sb.from("prieres").insert({ membre_id, texte, importunite_cible: entier(f.cible.value) || null, auteur: moi.nom, auteur_id: moi.id, confie_le: aujourdhui() }), ["prieres"], err)) { f.reset(); $("#prNouveau").open = false; }
 });
 
 $("#objForm").addEventListener("submit", async e => {
@@ -1047,37 +1069,38 @@ $("#objForm").addEventListener("submit", async e => {
   f.reset();
   voirFormObjectif(false);
   choisirObjectif(res.data.id);
-  toast("Objectif créé.");
+  toast(T("Objectif créé."));
 });
 
 $("#voirJournal").addEventListener("change", e => { $("#blocJournal").hidden = !e.target.checked; });
 const fHeure = $("#heureForm");
 fHeure.addEventListener("input", () => {
   const c = fHeure.debut.value && fHeure.fin.value ? creneau(fHeure.date.value || aujourdhui(), fHeure.debut.value, fHeure.fin.value) : null;
-  const nb = parseFloat(fHeure.nb.value), duree = nb > 0 ? nb : c?.heures, gens = entier(fHeure.participants.value), nuit = !(nb > 0) && c?.minuit ? ", jusqu'au lendemain" : "";
-  $("#heureLive").textContent = !duree ? "" : gens ? `${fmtH(duree)} h × ${pluriel(gens, "participant")} = ${fmtH(duree * gens)} h de prière${nuit}` : `Durée : ${fmtH(duree)} h${nuit}`;
+  const nb = parseFloat(fHeure.nb.value), duree = nb > 0 ? nb : c?.heures, gens = suisAdmin() ? entier(fHeure.participants.value) : 0, nuit = !(nb > 0) && c?.minuit ? T(", jusqu'au lendemain") : "";
+  $("#heureLive").textContent = !duree ? "" : gens ? T`${fmtH(duree)} h × ${pluriel(gens, "participant")} = ${fmtH(duree * gens)} h de prière${nuit}` : T`Durée : ${fmtH(duree)} h${nuit}`;
 });
 fHeure.addEventListener("submit", async e => {
   e.preventDefault();
   const err = $("#heureLive").nextElementSibling, nb = parseFloat(fHeure.nb.value), d = fHeure.debut.value, f = fHeure.fin.value;
-  const ligne = { date_priere: fHeure.date.value, objectif_id: fHeure.objectif.value || null, participants: entier(fHeure.participants.value), auteur: moi.nom, auteur_id: moi.id };
+  const ligne = { date_priere: fHeure.date.value, objectif_id: fHeure.objectif.value || null, participants: suisAdmin() ? entier(fHeure.participants.value) : 1, auteur: moi.nom, auteur_id: moi.id };
   err.textContent = "";
-  if (!ligne.participants) { err.textContent = "Indiquez le nombre de participants."; return; }
+  if (!ligne.participants) { err.textContent = T("Indiquez le nombre de participants."); return; }
   if (nb > 0) ligne.heures = nb;
   else if (d && f) {
     const c = creneau(ligne.date_priere, d, f);
-    if (!c) { err.textContent = "Le début et la fin sont identiques."; return; }
+    if (!c) { err.textContent = T("Le début et la fin sont identiques."); return; }
     Object.assign(ligne, { heures: Math.round(c.heures * 100) / 100, heure_debut: d, heure_fin: f, debut_le: c.debut.toISOString(), fin_le: c.fin.toISOString() });
-  } else { err.textContent = "Indiquez une heure de début et de fin, ou un nombre d'heures."; return; }
+  } else { err.textContent = T("Indiquez une heure de début et de fin, ou un nombre d'heures."); return; }
+  if (!suisAdmin() && ligne.heures > 24) { err.textContent = T("Un temps de prière ne peut pas dépasser 24 heures."); return; }
   if (await ecrire(e.submitter, () => sb.from("priere_heures").insert(ligne), ["priere_heures"], err)) {
-    toast(`${fmtH(heuresPriees(ligne))} h de prière ajoutées.`);
+    toast(T`${fmtH(heuresPriees(ligne))} h de prière ajoutées.`);
     fHeure.participants.value = fHeure.nb.value = fHeure.debut.value = fHeure.fin.value = "";
     $("#heureLive").textContent = "";
   }
 });
 $("#btnResetHeures").addEventListener("click", async e => {
   const btn = e.currentTarget;
-  if (await confirmer("Remettre toutes les heures à zéro ?", `${pluriel(ETAT.priere_heures.length, "temps de prière sera effacé", "temps de prière seront effacés")} définitivement, tous objectifs confondus. Le temps d'importunité est conservé.`, "Tout effacer"))
+  if (await confirmer(T("Remettre toutes les heures à zéro ?"), T`${pluriel(ETAT.priere_heures.length, "temps de prière sera effacé", "temps de prière seront effacés")} définitivement, tous objectifs confondus. Le temps d'importunité est conservé.`, T("Tout effacer")))
     ecrire(btn, () => sb.from("priere_heures").delete().not("id", "is", null), ["priere_heures"]);
 });
 
@@ -1085,12 +1108,12 @@ $("#btnResetHeures").addEventListener("click", async e => {
 /* Un jeûne n'a pas de dates : il est terminé quand son objectif est atteint.
    Les anciens, créés avec une date de fin, le sont aussi une fois cette date passée. */
 const jeuneFini = j => !!(j.nombre && faitsJeune(j.id) >= j.nombre) || !!(j.date_fin && jour(j.date_fin) < aujourdhui());
-const typeJeune = j => j.type ? `Jeûne ${j.type.toLowerCase()}` : "Jeûne partiel ou complet";
+const typeJeune = j => j.type ? (j.type === "Partiel" ? T("Jeûne partiel") : T("Jeûne complet")) : T("Jeûne partiel ou complet");
 const jeunesEnCours = () => ETAT.temps_jeune.filter(j => !jeuneFini(j)).sort(recent("cree_le"));
 const rapportsJeune = id => ETAT.jeune_inscrits.filter(x => x.jeune_id === id).sort(recent("cree_le"));
 /* Seuls les jeûnes effectués avancent l'objectif, comme dans les totaux. */
 const faitsJeune = id => { const l = rapportsJeune(id).filter(x => x.etat === "Effectué"); return somme(l, "partiels") + somme(l, "complets"); };
-const barreJeune = j => barreObjectif(faitsJeune(j.id), j.nombre, n => pluriel(n, "jeûne"), `Objectif du jeûne ${j.titre}`);
+const barreJeune = j => barreObjectif(faitsJeune(j.id), j.nombre, n => pluriel(n, "jeûne"), T`Objectif du jeûne ${j.titre}`);
 const resumeJeune = j => j.nombre ? `${nombre(faitsJeune(j.id))} / ${pluriel(j.nombre, "jeûne")}` : pluriel(faitsJeune(j.id), "jeûne effectué", "jeûnes effectués");
 /* Une ligne par personne : ses comptes rendus additionnés. */
 function jeuneurs(id) {
@@ -1116,14 +1139,14 @@ function afficherJeune() {
   const actuels = jeunesEnCours(), finis = ETAT.temps_jeune.filter(jeuneFini).sort(recent("cree_le")), proch = actuels[0], gens = proch ? jeuneurs(proch.id) : [];
   const { p, c } = jeunesEffectues();
   kpis("#kpiJeune", [
-    ["Jeûnes en cours", actuels.length, proch ? (actuels.length > 1 ? `le plus récent : ${proch.titre}` : proch.titre) : "aucun pour l'instant"],
-    ["Participants", gens.length, proch ? `à «\u00a0${proch.titre}\u00a0»` : "aucun jeûne en cours"],
-    ["Objectif", proch?.nombre ? `${Math.floor(Math.min(100, faitsJeune(proch.id) / proch.nombre * 100))} %` : "—", proch?.nombre ? `${nombre(faitsJeune(proch.id))} sur ${pluriel(proch.nombre, "jeûne")}` : "aucun objectif fixé"],
-    ["Jeûnes effectués", p + c, detailJeunes(p, c) || "aucun pour l'instant"]
+    [T("Jeûnes en cours"), actuels.length, proch ? (actuels.length > 1 ? T`le plus récent : ${proch.titre}` : proch.titre) : T("aucun pour l'instant")],
+    [T("Participants"), gens.length, proch ? T`à « ${proch.titre} »` : T("aucun jeûne en cours")],
+    [T("Objectif"), proch?.nombre ? `${Math.floor(Math.min(100, faitsJeune(proch.id) / proch.nombre * 100))} %` : "—", proch?.nombre ? T`${nombre(faitsJeune(proch.id))} sur ${pluriel(proch.nombre, "jeûne")}` : T("aucun objectif fixé")],
+    [T("Jeûnes effectués"), p + c, detailJeunes(p, c) || T("aucun pour l'instant")]
   ]);
   afficherDiagJeune();
   if (!$("#mRapport").hidden) afficherRapport();
-  $("#jeuneAvenir").replaceChildren(...(actuels.length ? actuels.map(carteJeune) : [vide("Aucun jeûne en cours pour l'instant.", suisAdmin() ? btnAjouter("Définir un jeûne", "add-jeune") : "")]));
+  $("#jeuneAvenir").replaceChildren(...(actuels.length ? actuels.map(carteJeune) : [vide(T("Aucun jeûne en cours pour l'instant."), suisAdmin() ? btnAjouter(T("Définir un jeûne"), "add-jeune") : "")]));
   $("#jeunesPasses").hidden = !finis.length;
   $("#jeunePasse").replaceChildren(...finis.map(carteJeune));
 }
@@ -1131,7 +1154,7 @@ function afficherJeune() {
 $("#diagEtat").addEventListener("change", afficherDiagJeune);
 function afficherDiagJeune() {
   const sel = $("#diagEtat");
-  options(sel, [["Tous les états", ""], ["Déjà effectués", "Effectué"], ["En cours", "En cours"], ["À venir", "À venir"]]);
+  options(sel, [[T("Tous les états"), ""], [T("Déjà effectués"), "Effectué"], [T("En cours"), "En cours"], [T("À venir"), "À venir"]]);
   const utiles = ETAT.jeune_inscrits.filter(x => x.partiels || x.complets), garde = utiles.filter(x => !sel.value || x.etat === sel.value);
   $("#diagJeune").hidden = !utiles.length;
   const data = ETAT.temps_jeune.slice().sort(recent("cree_le")).map(j => {
@@ -1139,38 +1162,38 @@ function afficherDiagJeune() {
     return { j, p: somme(l, "partiels"), c: somme(l, "complets"), n: new Set(l.map(x => x.auteur_id || x.auteur)).size };
   }).filter(d => d.p + d.c).slice(0, 12);
   const max = Math.max(1, ...data.map(d => d.p + d.c));
-  const cle = (classe, nom, v) => h("span", null, h("i", { class: classe }), `${nom} : `, h("b", null, nombre(v)));
-  $("#diagLegende").replaceChildren(cle("partiel", "Partiels", somme(data, "p")), cle("complet", "Complets", somme(data, "c")));
+  const cle = (classe, nom, v) => h("span", null, h("i", { class: classe }), `${nom}${DEUXPTS}`, h("b", null, nombre(v)));
+  $("#diagLegende").replaceChildren(cle("partiel", T("Partiels"), somme(data, "p")), cle("complet", T("Complets"), somme(data, "c")));
   $("#diagBarres").replaceChildren(...(data.length ? data.map(d => avecTip(h("li", null,
     h("span", { class: "dj-nom" }, d.j.titre),
     h("span", { class: "dj-piste", "aria-hidden": "true" }, h("span", { style: `width:${(d.p + d.c) / max * 100}%` },
       d.p ? h("i", { class: "partiel", style: `flex:${d.p}` }) : null, d.c ? h("i", { class: "complet", style: `flex:${d.c}` }) : null)),
     h("span", { class: "dj-val" }, detailJeunes(d.p, d.c))), d.j.titre,
-    [["Partiels", nombre(d.p)], ["Complets", nombre(d.c)], ["Participants", nombre(d.n)]])) : [h("li", { class: "muted-line" }, "Aucun compte rendu dans cette catégorie.")]));
-  $("#diagTable").replaceChildren(tableau(["Jeûne", "Partiels", "Complets", "Total", "Participants"], data.map(d => [d.j.titre, d.p, d.c, d.p + d.c, d.n])));
+    [[T("Partiels"), nombre(d.p)], [T("Complets"), nombre(d.c)], [T("Participants"), nombre(d.n)]])) : [h("li", { class: "muted-line" }, T("Aucun compte rendu dans cette catégorie."))]));
+  $("#diagTable").replaceChildren(tableau([T("Jeûne"), T("Partiels"), T("Complets"), T("Total"), T("Participants")], data.map(d => [d.j.titre, d.p, d.c, d.p + d.c, d.n])));
 }
 function carteJeune(j) {
   const fini = jeuneFini(j), gens = jeuneurs(j.id), fait = faitsJeune(j.id);
   const lignes = h("ul", { class: "jc-liste" }, gens.map(x => {
     const reste = detailJeunes(x.rp, x.rc), faits = detailJeunes(x.p, x.c);
     return h("li", null, avatar(x.auteur, x.auteur_id), h("b", null, x.auteur), faits ? h("span", null, faits) : null,
-      reste || !faits ? badge(reste ? `${x.etat === "En cours" ? "en cours" : "prévu"} : ${reste}` : "participe", ETATS_JEUNE[x.etat]) : null);
+      reste || !faits ? badge(reste ? `${x.etat === "En cours" ? T("en cours") : T("prévu")}${DEUXPTS}${reste}` : T("participe"), ETATS_JEUNE[x.etat]) : null);
   }));
   return h("article", { class: "jeune-carte" + (fini ? "" : " avenir") },
     h("header", null, h("div", { class: "date-box jeune", "aria-hidden": "true" }, ico("jeune")),
-      h("div", { class: "main" }, h("h3", null, j.titre), h("div", { class: "lieu" }, [typeJeune(j), j.forme, `Défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
-      suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
-        if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
+      h("div", { class: "main" }, h("h3", null, j.titre), h("div", { class: "lieu" }, [typeJeune(j), j.forme, T`Défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
+      suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", T("Modifier ce jeûne"), () => ouvrirJeune(j)), btnIcone("supprimer", T("Supprimer ce jeûne"), async () => {
+        if (await confirmer(T`Supprimer « ${j.titre} » ?`, T("Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants."))) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
       })) : null),
     h("div", { class: "jc-corps" },
       h("div", { class: "jc-objectif" },
-        j.note ? h("p", { class: "jc-objet" }, h("b", null, "Objet : "), j.note) : null,
-        h("p", { class: "jc-total" }, h("b", null, nombre(fait)), j.nombre ? ` / ${pluriel(j.nombre, "jeûne")}` : fait > 1 ? " jeûnes effectués" : " jeûne effectué",
-          !j.nombre && suisAdmin() ? h("button", { class: "lien", type: "button", onclick: () => ouvrirJeune(j, "nombre") }, "Fixer un objectif") : null),
+        j.note ? h("p", { class: "jc-objet" }, h("b", null, T("Objet : ")), j.note) : null,
+        h("p", { class: "jc-total" }, h("b", null, nombre(fait)), j.nombre ? ` / ${pluriel(j.nombre, "jeûne")}` : fait > 1 ? T(" jeûnes effectués") : T(" jeûne effectué"),
+          !j.nombre && suisAdmin() ? h("button", { class: "lien", type: "button", onclick: () => ouvrirJeune(j, "nombre") }, T("Fixer un objectif")) : null),
         barreJeune(j),
-        bouton("Faire mon compte rendu", fini ? "" : "primary", () => ouvrirRapport(j))),
-      h("div", { class: "jc-gens" }, !gens.length ? h("p", { class: "muted-line" }, "Aucun participant pour l'instant.")
-        : fini || gens.length > 5 ? h("details", { class: "chiffres" }, h("summary", null, gens.length > 1 ? `Voir les ${gens.length} participants` : "Voir le participant"), lignes)
+        bouton(T("Faire mon compte rendu"), fini ? "" : "primary", () => ouvrirRapport(j))),
+      h("div", { class: "jc-gens" }, !gens.length ? h("p", { class: "muted-line" }, T("Aucun participant pour l'instant."))
+        : fini || gens.length > 5 ? h("details", { class: "chiffres" }, h("summary", null, gens.length > 1 ? T`Voir les ${gens.length} participants` : T("Voir le participant")), lignes)
         : [h("h4", null, pluriel(gens.length, "participant")), lignes])));
 }
 let jeuneEdite = null;
@@ -1178,7 +1201,7 @@ function ouvrirJeune(j, champ) {
   const f = $("#jeuneForm");
   f.reset();
   jeuneEdite = j?.id || null;
-  $("#mJeuneT").textContent = j ? "Modifier le jeûne" : "Nouveau jeûne";
+  $("#mJeuneT").textContent = j ? T("Modifier le jeûne") : T("Nouveau jeûne");
   if (j) { ["titre", "type", "nombre", "note"].forEach(k => { f[k].value = j[k] || ""; }); }
   $(".err", f).textContent = "";
   ouvrirModal("mJeune", champ && `#jeuneForm [name=${champ}]`);
@@ -1187,13 +1210,13 @@ $("#jeuneForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), id = jeuneEdite;
   err.textContent = "";
-  if (!g("titre")) { err.textContent = "Indiquez un titre."; return; }
+  if (!g("titre")) { err.textContent = T("Indiquez un titre."); return; }
   const ligne = { titre: g("titre"), type: f.type.value, nombre: entier(g("nombre")), note: g("note") };
   if (!await ecrire(e.submitter, () => id ? sb.from("temps_jeune").update(ligne).eq("id", id)
     : sb.from("temps_jeune").insert({ ...ligne, date_debut: aujourdhui(), ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["temps_jeune"], err)) return;
   f.reset();
   fermerTout();
-  toast(id ? "Jeûne mis à jour." : "Jeûne enregistré.");
+  toast(id ? T("Jeûne mis à jour.") : T("Jeûne enregistré."));
 });
 
 /* ---------- Comptes rendus : chacun ajoute les siens, ils s'additionnent ---------- */
@@ -1211,8 +1234,8 @@ function ouvrirRapport(j) {
   ouvrirModal("mRapport", `#rapportForm [name=${j.type === "Complet" ? "complets" : "partiels"}]`);
 }
 function aideRapport() {
-  $("#rapportAide").textContent = $("#rapportForm").etat.value === "Effectué" ? "Ajoutez seulement les nouveaux jeûnes : ils s'additionnent aux précédents. Toute l'équipe voit les comptes rendus."
-    : "L'objectif avancera quand vous indiquerez que c'est effectué. Le nombre est facultatif pour l'instant.";
+  $("#rapportAide").textContent = $("#rapportForm").etat.value === "Effectué" ? T("Ajoutez seulement les nouveaux jeûnes : ils s'additionnent aux précédents. Toute l'équipe voit les comptes rendus.")
+    : T("L'objectif avancera quand vous indiquerez que c'est effectué. Le nombre est facultatif pour l'instant.");
 }
 $("#rapportForm").etat.addEventListener("change", aideRapport);
 function afficherRapport() {
@@ -1220,14 +1243,14 @@ function afficherRapport() {
   if (!j) return;
   const l = rapportsJeune(j.id), err = $("#rapportForm .err");
   $("#rapportJeune").textContent = `${j.titre} · ${typeJeune(j).toLowerCase()}`;
-  $("#rapportObjet").textContent = j.note ? `Objet : ${j.note}` : "";
+  $("#rapportObjet").textContent = j.note ? T`Objet : ${j.note}` : "";
   $("#rapportObjectif").replaceChildren(h("b", null, resumeJeune(j)), barreJeune(j) || "");
-  $("#rapportTotal").textContent = l.length ? `Comptes rendus : ${pluriel(jeuneurs(j.id).length, "participant")}` : "";
+  $("#rapportTotal").textContent = l.length ? T`Comptes rendus : ${pluriel(jeuneurs(j.id).length, "participant")}` : "";
   $("#rapportListe").replaceChildren(...l.map(x => {
     const mien = x.auteur_id === moi.id, detail = detailJeunes(x.partiels, x.complets) || "participe";
-    const fini = mien && x.etat !== "Effectué" && x.partiels + x.complets ? bouton("C'est fait", "sm", () => ecrire(fini, () => sb.from("jeune_inscrits").update({ etat: "Effectué" }).eq("id", x.id), ["jeune_inscrits"], err)) : null;
-    return h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("span", { class: "grow" }, h("b", null, detail), h("br"), x.auteur, x.etat === "Effectué" ? "" : ` · ${x.etat.toLowerCase()}`), fini,
-      peutCorriger(x.auteur_id) ? btnIcone("supprimer", `Supprimer ${detail}, ${x.auteur}`, () => ecrire(null, () => sb.from("jeune_inscrits").delete().eq("id", x.id), ["jeune_inscrits"], err)) : null);
+    const fini = mien && x.etat !== "Effectué" && x.partiels + x.complets ? bouton(T("C'est fait"), "sm", () => ecrire(fini, () => sb.from("jeune_inscrits").update({ etat: "Effectué" }).eq("id", x.id), ["jeune_inscrits"], err)) : null;
+    return h("li", null, h("span", { class: "j-date" }, fmtCourt(x.cree_le)), h("span", { class: "grow" }, h("b", null, detail), h("br"), x.auteur, x.etat === "Effectué" ? "" : ` · ${enMinuscule(T(x.etat))}`), fini,
+      peutCorriger(x.auteur_id) ? btnIcone("supprimer", T`Supprimer ${detail}, ${x.auteur}`, () => ecrire(null, () => sb.from("jeune_inscrits").delete().eq("id", x.id), ["jeune_inscrits"], err)) : null);
   }));
 }
 $("#rapportForm").addEventListener("submit", async e => {
@@ -1235,8 +1258,8 @@ $("#rapportForm").addEventListener("submit", async e => {
   const f = e.target, err = $(".err", f), id = rapportDe, ligne = { etat: f.etat.value, partiels: entier(f.partiels.value), complets: entier(f.complets.value) };
   err.textContent = "";
   const miens = rapportsJeune(id).filter(x => x.auteur_id === moi.id), nb = ligne.partiels + ligne.complets;
-  if (!nb && ligne.etat === "Effectué") { err.textContent = "Indiquez combien de jeûnes vous avez faits."; return; }
-  if (!nb && miens.length) { err.textContent = "Vous participez déjà à ce jeûne. Indiquez un nombre de jeûnes."; return; }
+  if (!nb && ligne.etat === "Effectué") { err.textContent = T("Indiquez combien de jeûnes vous avez faits."); return; }
+  if (!nb && miens.length) { err.textContent = T("Vous participez déjà à ce jeûne. Indiquez un nombre de jeûnes."); return; }
   // La simple inscription, sans nombre, devient le premier compte rendu.
   const inscrit = miens.find(x => !x.partiels && !x.complets);
   if (!await ecrire(e.submitter, () => inscrit ? sb.from("jeune_inscrits").update({ ...ligne, cree_le: new Date().toISOString() }).eq("id", inscrit.id)
@@ -1244,57 +1267,61 @@ $("#rapportForm").addEventListener("submit", async e => {
   f.reset();
   fermerTout();
   const j = ETAT.temps_jeune.find(x => x.id === id);
-  toast(!nb ? "Votre participation est enregistrée." : `Compte rendu ajouté : ${detailJeunes(ligne.partiels, ligne.complets)}.${j && ligne.etat === "Effectué" ? ` Total : ${resumeJeune(j)}.` : ""}`);
+  toast(!nb ? T("Votre participation est enregistrée.") : T`Compte rendu ajouté : ${detailJeunes(ligne.partiels, ligne.complets)}.${j && ligne.etat === "Effectué" ? T` Total : ${resumeJeune(j)}.` : ""}`);
 });
 
 /* ======================= Évangélisation ======================= */
-const stat = (val, lab) => h("div", { class: val ? "stat" : "stat nul" }, h("b", null, nombre(val)), h("span", null, lab));
-const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString("fr-FR", { month: "short" }) : ""), d && d.getFullYear() !== new Date().getFullYear() ? h("small", null, d.getFullYear()) : null); };
+const stat = (val, lab) => h("div", { class: val ? "stat" : "stat nul" }, h("b", null, nombre(val)), h("span", null, T(lab)));
+const boiteDate = iso => { const d = dateObj(iso); return h("div", { class: "date-box" }, h("b", null, d ? d.getDate() : "—"), h("span", null, d ? d.toLocaleDateString(LOC, { month: "short" }) : ""), d && d.getFullYear() !== new Date().getFullYear() ? h("small", null, d.getFullYear()) : null); };
 
-const endroitAction = x => x.en_ligne ? "En ligne" : x.ville;
+const endroitAction = x => x.en_ligne ? T("En ligne") : x.ville;
 /* Les fruits d'une action. Les anciennes sorties gardent leurs rencontres et leurs décisions. */
 const FRUITS = [["participants", "participant"], ["equipe", "frères et sœurs", "frères et sœurs"], ["restaurations", "restauration"], ["conversions", "conversion"], ["baptemes", "baptême"]];
 const ANCIENS_FRUITS = [["contacts", "rencontre"], ["decisions", "décision"]];
-const resumeAction = x => [...FRUITS, ...ANCIENS_FRUITS].filter(([k]) => entier(x[k])).slice(0, 3).map(([k, un, pl]) => pluriel(entier(x[k]), un, pl)).join(" · ") || "aucun chiffre indiqué";
+const resumeAction = x => [...FRUITS, ...ANCIENS_FRUITS].filter(([k]) => entier(x[k])).slice(0, 3).map(([k, un, pl]) => pluriel(entier(x[k]), un, pl)).join(" · ") || T("aucun chiffre indiqué");
 
 function afficherEvangelisation() {
   const liste = ETAT.sorties.slice().sort((a, b) => recent("date_sortie")(a, b) || recent("cree_le")(a, b)), nb = liste.length;
   const mois = liste.filter(x => jour(x.date_sortie).slice(0, 7) === moisCourant()), enLigne = liste.filter(x => x.en_ligne).length, nbVilles = new Set(liste.filter(x => !x.en_ligne).map(x => x.ville)).size;
-  const ceMois = k => { const n = somme(mois, k); return n ? `dont ${nombre(n)} ce mois-ci` : "aucune ce mois-ci"; };
+  const ceMois = k => { const n = somme(mois, k); return n ? T`dont ${nombre(n)} ce mois-ci` : T("aucune ce mois-ci"); };
   kpis("#kpiSorties", [
-    ["Actions", nb, nb ? [nbVilles ? `dans ${pluriel(nbVilles, "ville")}` : "", enLigne ? `${nombre(enLigne)} en ligne` : ""].filter(Boolean).join(" · ") : "aucune enregistrée"],
-    ["Participants", somme(liste, "participants"), `${nombre(somme(liste, "equipe"))} frères et sœurs`],
-    ["Conversions", somme(liste, "conversions"), ceMois("conversions")],
-    ["Restaurations", somme(liste, "restaurations"), ceMois("restaurations")],
-    ["Baptêmes", somme(liste, "baptemes"), ceMois("baptemes").replace("aucune", "aucun")]
+    [T("Actions"), nb, nb ? [nbVilles ? T`dans ${pluriel(nbVilles, "ville")}` : "", enLigne ? T`${nombre(enLigne)} en ligne` : ""].filter(Boolean).join(" · ") : T("aucune enregistrée")],
+    [T("Participants"), somme(liste, "participants"), T`${nombre(somme(liste, "equipe"))} frères et sœurs`],
+    [T("Conversions"), somme(liste, "conversions"), ceMois("conversions")],
+    [T("Restaurations"), somme(liste, "restaurations"), ceMois("restaurations")],
+    [T("Baptêmes"), somme(liste, "baptemes"), ceMois("baptemes").replace("aucune", "aucun")]
   ]);
   afficherActionsAnnees();
   $("#sortieList").classList.toggle("liste-actions", nb > 0);
-  $("#sortieList").replaceChildren(...(nb ? [teteActions(), ...liste.map(carteSortie)] : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
+  $("#sortieList").replaceChildren(...(nb ? [teteActions(), ...liste.map(carteSortie)] : [vide(T("Aucune action enregistrée pour l'instant."), suisAdmin() && btnAjouter(T("Nouvelle action"), "add-sortie"))]));
 }
 /* Totaux de chaque année, jusqu'à l'année en cours. */
-const MESURES = [["Actions", "actions"], ["Participants", "participants"], ["Frères et sœurs", "equipe"], ["Conversions", "conversions"], ["Restaurations", "restaurations"], ["Baptêmes", "baptemes"]];
+const MESURES = [[T("Actions"), "actions"], [T("Participants"), "participants"], [T("Frères et sœurs"), "equipe"], [T("Conversions"), "conversions"], [T("Restaurations"), "restaurations"], [T("Baptêmes"), "baptemes"]];
 $("#actionMesure").addEventListener("change", afficherActionsAnnees);
-function afficherActionsAnnees() {
-  const sel = $("#actionMesure"), l = ETAT.sorties.map(x => ({ ...x, actions: 1, annee: Number(jour(x.date_sortie).slice(0, 4)) })).filter(x => x.annee), data = [];
-  options(sel, MESURES);
+function actionsParAnnee() {
+  const l = ETAT.sorties.map(x => ({ ...x, actions: 1, annee: Number(jour(x.date_sortie).slice(0, 4)) })).filter(x => x.annee), data = [];
   if (l.length) {
     const annees = l.map(x => x.annee), max = Math.max(new Date().getFullYear(), ...annees);
     for (let y = Math.max(Math.min(...annees), max - 60); y <= max; y++) { const ici = l.filter(x => x.annee === y); data.push({ annee: y, ...Object.fromEntries(MESURES.map(([, k]) => [k, somme(ici, k)])) }); }
   }
+  return data;
+}
+function afficherActionsAnnees() {
+  const sel = $("#actionMesure"), data = actionsParAnnee();
+  options(sel, MESURES);
   histogramme($("#actionAnSvg"), data.map(d => ({ annee: d.annee, nb: d[sel.value] })), MESURES.find(m => m[1] === sel.value)[0], nombre);
   $("#actionAnTable").replaceChildren(...(data.length ? data.slice().reverse().map(d => h("section", { class: "bilan" }, h("h3", null, d.annee),
-    d.actions ? h("div", { class: "stats" }, MESURES.map(([nom, k]) => stat(d[k], nom))) : h("p", { class: "muted-line" }, "Aucune action cette année-là."))) : [h("div", { class: "muted-line" }, "Aucune action enregistrée pour l'instant.")]));
+    d.actions ? h("div", { class: "stats" }, MESURES.map(([nom, k]) => stat(d[k], nom))) : h("p", { class: "muted-line" }, T("Aucune action cette année-là.")))) : [h("div", { class: "muted-line" }, T("Aucune action enregistrée pour l'instant."))]));
 }
 /* Grand écran : les noms des colonnes une seule fois, en haut de la liste. */
-const teteActions = () => h("div", { class: "tete-actions", "aria-hidden": "true" }, h("span", null, "Date"), h("span", null, "Lieu"),
-  h("div", null, FRUITS.map(([, un, pl]) => h("span", null, (t => t[0].toUpperCase() + t.slice(1))(pl || un + "s")))));
+const teteActions = () => h("div", { class: "tete-actions", "aria-hidden": "true" }, h("span", null, T("Date")), h("span", null, T("Lieu")),
+  h("div", null, FRUITS.map(([, un, pl]) => h("span", null, (t => t[0].toUpperCase() + t.slice(1))(T(pl || un + "s"))))));
 function carteSortie(x) {
   const anciens = ANCIENS_FRUITS.filter(([k]) => entier(x[k])).map(([k, un, pl]) => { const n = entier(x[k]); return `${nombre(n)} ${n > 1 ? pl || un + "s" : un}`; });
   return h("article", { class: "sortie action" }, boiteDate(x.date_sortie),
-    h("div", { class: "main" }, h("h3", null, endroitAction(x)), h("div", { class: "lieu" }, [x.lieu, ...anciens, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
-    peutCorriger(x.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette action", () => ouvrirSortie(x)), btnIcone("supprimer", "Supprimer cette action", async () => {
-      if (await confirmer("Supprimer cette action ?", `${endroitAction(x)}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
+    h("div", { class: "main" }, h("h3", null, endroitAction(x)), h("div", { class: "lieu" }, [x.lieu, ...anciens, T`ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
+    suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", T("Modifier cette action"), () => ouvrirSortie(x)), btnIcone("supprimer", T("Supprimer cette action"), async () => {
+      if (await confirmer(T("Supprimer cette action ?"), T`${endroitAction(x)}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
     })) : null,
     h("div", { class: "stats" }, FRUITS.map(([k, un, pl]) => { const n = entier(x[k]); return stat(n, n > 1 ? pl || un + "s" : un); })),
     x.note ? h("p", { class: "note-txt" }, x.note) : null);
@@ -1307,15 +1334,15 @@ function majEndroit() {
   f.ville.required = !ligne;
   if (ligne) $(".ville-pays", f).hidden = true; else majPaysVille(f);
   $("#actionLieu").classList.toggle("full", ligne);
-  $("#actionLieu span").textContent = ligne ? "Plateforme (facultatif)" : "Lieu (facultatif)";
-  f.lieu.placeholder = ligne ? "Zoom, WhatsApp, Facebook…" : "Quartier, place, campus…";
+  $("#actionLieu span").textContent = ligne ? T("Plateforme (facultatif)") : T("Lieu (facultatif)");
+  f.lieu.placeholder = ligne ? T("Zoom, WhatsApp, Facebook…") : T("Quartier, place, campus…");
 }
 $$("[name=endroit]", $("#sortieForm")).forEach(r => r.addEventListener("change", majEndroit));
 function ouvrirSortie(x) {
   const f = $("#sortieForm");
   f.reset();
   sortieEditee = x?.id || null;
-  $("#mSortieT").textContent = x ? "Modifier l'action" : "Nouvelle action";
+  $("#mSortieT").textContent = x ? T("Modifier l'action") : T("Nouvelle action");
   remplirVilles(f, x?.ville);
   f.endroit.value = x?.en_ligne ? "ligne" : "ville";
   majEndroit();
@@ -1336,7 +1363,7 @@ $("#sortieForm").addEventListener("submit", async e => {
     : sb.from("sorties").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["villes", "sorties"], err)) return;
   f.reset();
   fermerTout();
-  toast(sortieEditee ? "Action mise à jour." : "Action enregistrée.");
+  toast(sortieEditee ? T("Action mise à jour.") : T("Action enregistrée."));
 });
 
 /* ======================= Retraites ======================= */
@@ -1345,32 +1372,116 @@ function afficherRetraites() {
   const avenir = ETAT.retraites.filter(r => fin(r) >= auj).sort((a, b) => a.date_debut.localeCompare(b.date_debut)), passees = ETAT.retraites.filter(r => fin(r) < auj).sort(recent("date_debut"));
   const total = ETAT.retraites.length, proch = avenir[0];
   kpis("#kpiRetraites", [
-    ["Prochaine retraite", proch ? fmtCourt(proch.date_debut) : "—", proch ? [proch.titre, proch.lieu].filter(Boolean).join(" · ") : "à planifier"],
-    ["Retraites vécues", passees.length, passees.length ? `${nombre(somme(passees, "participants"))} participations` : "aucune pour l'instant"],
-    ["Conversions", somme(passees, "conversions"), "pendant les retraites"],
-    ["Baptêmes", somme(passees, "baptemes"), "pendant les retraites"]
+    [T("Prochaine retraite"), proch ? fmtCourt(proch.date_debut) : "—", proch ? [proch.titre, proch.lieu].filter(Boolean).join(" · ") : T("à planifier")],
+    [T("Retraites vécues"), passees.length, passees.length ? T`${nombre(somme(passees, "participants"))} participations` : T("aucune pour l'instant")],
+    [T("Conversions"), somme(passees, "conversions"), T("pendant les retraites")],
+    [T("Baptêmes"), somme(passees, "baptemes"), T("pendant les retraites")]
   ]);
+  afficherDossiers();
   $("#avenirPanel").hidden = !avenir.length;
   $("#retraiteAvenir").replaceChildren(...avenir.map((r, i) => carteRetraite(r, i === 0)));
   $("#retraitePasse").replaceChildren(...(passees.length ? passees.map(r => carteRetraite(r, false))
-    : [total ? vide("Aucune retraite passée pour l'instant.") : vide("Aucune retraite enregistrée pour l'instant.", btnAjouter("Nouvelle retraite", "add-retraite"))]));
+    : [total ? vide(T("Aucune retraite passée pour l'instant.")) : vide(T("Aucune retraite enregistrée pour l'instant."), suisAdmin() && btnAjouter(T("Nouvelle retraite"), "add-retraite"))]));
 }
+/* ---------- Photos : un dossier par retraite ---------- */
+const photosDe = r => (Array.isArray(r.images) ? r.images : []).filter(photoSure);
+let tousDossiers = false, albumId = null, photoVue = null;     // photoVue : adresse de la photo en grand
+function afficherDossiers() {
+  const l = ETAT.retraites.filter(r => photosDe(r).length).sort(recent("date_debut")), court = 8;
+  $("#dossiersPanel").hidden = !l.length;
+  $("#dossiersPhotos").replaceChildren(...(tousDossiers ? l : l.slice(0, court)).map(r => {
+    const p = photosDe(r);
+    return h("button", { class: "dossier", type: "button", onclick: () => ouvrirAlbum(r.id) },
+      h("span", { class: "dos-image" }, h("img", { src: p[0], alt: "", loading: "lazy" })),
+      h("b", null, r.titre || T("Retraite")), h("small", null, `${fmtDate(r.date_debut)} · ${pluriel(p.length, "photo")}`));
+  }), ...(l.length > court ? [h("button", { class: "lien", type: "button", onclick: () => { tousDossiers = !tousDossiers; afficherDossiers(); } }, tousDossiers ? T("Voir moins") : T`Voir les ${l.length} dossiers`)] : []));
+  if (!$("#mPhotos").hidden) afficherAlbum();
+}
+function ouvrirAlbum(id) {
+  albumId = id; photoVue = null;
+  $("#mPhotosErr").textContent = "";
+  afficherAlbum();
+  ouvrirModal("mPhotos");
+}
+function voirPhoto(url, cible = ".al-suiv") {
+  const avant = photoVue;
+  photoVue = url;
+  $("#mPhotosErr").textContent = "";
+  afficherAlbum();
+  const vignettes = $$("#albumCorps .al-grille button");
+  (url ? $(cible, $("#albumCorps")) || $(".al-retour", $("#albumCorps")) : vignettes.find(b => b.dataset.url === avant) || $("#mPhotos [data-close]"))?.focus();
+}
+function pasPhoto(n) {
+  const p = photosDe(ETAT.retraites.find(x => x.id === albumId) || {});
+  if (p.length > 1) voirPhoto(p[(p.indexOf(photoVue) + n + p.length) % p.length], n < 0 ? ".al-prec" : ".al-suiv");
+}
+function afficherAlbum() {
+  const r = ETAT.retraites.find(x => x.id === albumId);
+  if (!r) return fermerTout();
+  const p = photosDe(r), i = p.indexOf(photoVue), droit = suisAdmin();
+  if (i < 0) photoVue = null;
+  $("#mPhotosT").textContent = r.titre || T("Retraite");
+  $("#mPhotosInfo").textContent = [fmtDate(r.date_debut), r.lieu, pluriel(p.length, "photo")].filter(Boolean).join(" · ");
+  $("#albumCorps").replaceChildren(...(photoVue ? [
+    h("div", { class: "al-grande" }, h("img", { src: photoVue, alt: T`${r.titre}, photo ${i + 1}` })),
+    h("div", { class: "al-barre" },
+      bouton([ico("dossier"), T("Retour au dossier")], "sm al-retour", () => voirPhoto(null)),
+      p.length > 1 ? h("div", { class: "al-nav" }, btnIcone("chevron", T("Photo précédente"), () => pasPhoto(-1), "al-prec"), h("span", { role: "status" }, `${i + 1} / ${p.length}`), btnIcone("chevron", T("Photo suivante"), () => pasPhoto(1), "al-suiv")) : null,
+      h("a", { class: "btn sm", href: `${photoVue}?download=${nomDossier(r.titre, r.date_debut)}-${i + 1}.jpg`, target: "_blank", rel: "noopener" }, ico("telecharger"), T("Télécharger")),
+      droit ? btnIcone("supprimer", T("Supprimer cette photo"), () => supprimerPhoto(r, photoVue)) : null)
+  ] : [
+    p.length ? h("div", { class: "al-grille" }, p.map((url, n) => h("button", { type: "button", "data-url": url, "aria-label": T`Voir la photo ${n + 1}`, onclick: () => voirPhoto(url) }, h("img", { src: url, alt: "", loading: "lazy" })))) : vide(T("Ce dossier est vide.")),
+    droit ? h("div", { class: "al-ajout" }, bouton([ico("plus"), T("Ajouter des photos")], "primary", () => $("#albumFichiers").click(), { id: "btnAlbumAjout" }), h("p", { class: "consigne" }, T("JPEG, PNG ou WebP. La position GPS est retirée avant l'envoi. Assurez-vous que les personnes visibles sont d'accord."))) : null
+  ]).filter(Boolean));
+}
+async function supprimerPhoto(r, url) {
+  if (!await confirmer(T("Supprimer cette photo ?"), T("Cette action est définitive."))) return;
+  const p = photosDe(r), suite = p[p.indexOf(url) + 1] || p[p.indexOf(url) - 1] || null;
+  if (!await ecrire(null, () => sb.from("retraites").update({ images: r.images.filter(x => x !== url) }).eq("id", r.id), ["retraites"], $("#mPhotosErr"))) return;
+  effacerPhotos([url]);
+  if (!$("#mPhotos").hidden && albumId === r.id) voirPhoto(suite);
+}
+$("#albumFichiers").addEventListener("change", async e => {
+  const fichiers = [...e.target.files], r = ETAT.retraites.find(x => x.id === albumId), nouvelles = [], btn = $("#btnAlbumAjout");
+  e.target.value = "";
+  if (!fichiers.length || !r) return;
+  btn.textContent = T("Envoi des photos…");
+  const ok = await ecrire(btn, async () => {
+    await envoyerPhotos(fichiers, nouvelles, dossierPhotos(r, r.titre, r.date_debut));
+    const actuelles = ETAT.retraites.find(x => x.id === r.id)?.images;
+    return sb.from("retraites").update({ images: [...(Array.isArray(actuelles) ? actuelles : []), ...nouvelles] }).eq("id", r.id);
+  }, ["retraites"], $("#mPhotosErr"));
+  if (ok) toast(T`${pluriel(nouvelles.length, "photo ajoutée", "photos ajoutées")} au dossier.`); else effacerPhotos(nouvelles);
+  if (!$("#mPhotos").hidden) afficherAlbum();
+});
+document.addEventListener("keydown", e => {
+  if ($("#mPhotos").hidden || !photoVue || !$("#mQuestion").hidden) return;
+  if (e.key === "ArrowLeft") pasPhoto(-1);
+  if (e.key === "ArrowRight") pasPhoto(1);
+});
+/* Dans le stockage aussi : un dossier par retraite, « 2025-04-18-retraite-de-paques-1a2b3c4d ». */
+const nomDossier = (titre, date) => `${jour(date)}-${(titre || "").normalize("NFD").replace(/[^\w\s-]/g, "").trim().toLowerCase().replace(/[\s_-]+/g, "-").slice(0, 50) || "retraite"}`;
+function dossierPhotos(r, titre, date) {
+  const base = CONFIG.url + "/storage/v1/object/public/retraites/", deja = photosDe(r || {}).find(u => u.startsWith(base) && u.slice(base.length).includes("/"));
+  return deja ? deja.slice(base.length).split("/")[0] : `${nomDossier(titre, date)}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
 function carteRetraite(r, prochaine) {
-  const periode = r.date_fin && r.date_fin !== r.date_debut ? `Du ${fmtDate(r.date_debut)} au ${fmtDate(r.date_fin)}` : fmtDate(r.date_debut);
-  const chiffres = [["participants", r.participants], ["invités", r.invites], ["conversions", r.conversions], ["baptêmes", r.baptemes]].filter(([, v]) => Number(v) > 0);
-  const photos = (Array.isArray(r.images) ? r.images : []).filter(photoSure);
+  const periode = r.date_fin && r.date_fin !== r.date_debut ? T`Du ${fmtDate(r.date_debut)} au ${fmtDate(r.date_fin)}` : fmtDate(r.date_debut);
+  const chiffres = [["participants", r.participants], [T("invités"), r.invites], ["conversions", r.conversions], [T("baptêmes"), r.baptemes]].filter(([, v]) => Number(v) > 0);
+  const photos = photosDe(r);
   return h("article", { class: "retraite" + (prochaine ? " prochaine" : "") },
     h("div", { class: "top" }, boiteDate(r.date_debut),
-      h("div", { class: "main" }, prochaine ? h("span", { class: "pill" }, "Prochaine retraite") : null, h("h3", null, r.titre || "Retraite"), h("div", { class: "meta" }, [periode, r.lieu].filter(Boolean).join(" · "))),
-      peutCorriger(r.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette retraite", () => ouvrirRetraite(r)), btnIcone("supprimer", "Supprimer cette retraite", async () => {
-        if (!await confirmer(`Supprimer « ${r.titre} » ?`, photos.length ? "Ses photos seront effacées aussi." : "Cette action est définitive.")) return;
+      h("div", { class: "main" }, prochaine ? h("span", { class: "pill" }, T("Prochaine retraite")) : null, h("h3", null, r.titre || T("Retraite")), h("div", { class: "meta" }, [periode, r.lieu].filter(Boolean).join(" · "))),
+      suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", T("Modifier cette retraite"), () => ouvrirRetraite(r)), btnIcone("supprimer", T("Supprimer cette retraite"), async () => {
+        if (!await confirmer(T`Supprimer « ${r.titre} » ?`, photos.length ? T("Ses photos seront effacées aussi.") : T("Cette action est définitive."))) return;
         if (await ecrire(null, () => sb.from("retraites").delete().eq("id", r.id), ["retraites"])) effacerPhotos(photos);
       })) : null),
-    r.theme ? h("p", { class: "theme" }, h("b", null, "Thème : "), r.theme) : null,
+    r.theme ? h("p", { class: "theme" }, h("b", null, T("Thème : ")), r.theme) : null,
     r.note ? h("p", { class: "rnote" }, r.note) : null,
     chiffres.length ? h("div", { class: "stats" }, chiffres.map(([l, v]) => stat(v, l))) : null,
-    photos.length ? h("div", { class: "photos" }, photos.map((url, i) => h("a", { href: url, target: "_blank", rel: "noopener" }, h("img", { src: url, alt: `${r.titre}, photo ${i + 1}`, loading: "lazy" })))) : null,
-    h("div", { class: "foot" }, `ajouté par ${r.ajoute_par}`));
+    photos.length ? bouton([ico("dossier"), T("Dossier photos"), h("small", null, pluriel(photos.length, "photo"))], "ouvre-dossier", () => ouvrirAlbum(r.id)) : null,
+    h("div", { class: "foot" }, T`ajouté par ${r.ajoute_par}`));
 }
 
 let retraiteEditee = null, photosGardees = [];
@@ -1379,7 +1490,7 @@ function ouvrirRetraite(r) {
   f.reset();
   retraiteEditee = r;
   photosGardees = r && Array.isArray(r.images) ? [...r.images] : [];
-  $("#mRetraiteT").textContent = r ? "Modifier la retraite" : "Nouvelle retraite";
+  $("#mRetraiteT").textContent = r ? T("Modifier la retraite") : T("Nouvelle retraite");
   f.debut.value = r ? jour(r.date_debut) : "";
   if (r) { f.fin.value = jour(r.date_fin); ["titre", "lieu", "participants", "invites", "conversions", "baptemes", "theme", "note"].forEach(k => { f[k].value = r[k] || ""; }); }
   afficherPhotosGardees();
@@ -1390,14 +1501,14 @@ function afficherPhotosGardees() {
   const visibles = photosGardees.filter(photoSure);
   $("#photosActuellesWrap").hidden = !visibles.length;
   $("#photosActuelles").replaceChildren(...visibles.map(url => h("div", { class: "edit-photo" }, h("img", { src: url, alt: "", loading: "lazy" }),
-    h("button", { type: "button", "aria-label": "Retirer cette photo", title: "Retirer cette photo", onclick: () => { photosGardees = photosGardees.filter(x => x !== url); $("#retraiteForm").dataset.modifie = "1"; afficherPhotosGardees(); } }, ico("fermer")))));
+    h("button", { type: "button", "aria-label": T("Retirer cette photo"), title: T("Retirer cette photo"), onclick: () => { photosGardees = photosGardees.filter(x => x !== url); $("#retraiteForm").dataset.modifie = "1"; afficherPhotosGardees(); } }, ico("fermer")))));
 }
 
 async function lirePhoto(fichier) {
   try { return await createImageBitmap(fichier, { imageOrientation: "from-image" }); }
-  catch (e) { throw new Error(`« ${fichier.name} » n'est pas une photo lisible. Utilisez JPEG, PNG ou WebP.`); }
+  catch (e) { throw new Error(T`« ${fichier.name} » n'est pas une photo lisible. Utilisez JPEG, PNG ou WebP.`); }
 }
-const enJpeg = c => new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error("Photo illisible.")), "image/jpeg", .85));
+const enJpeg = c => new Promise((ok, non) => c.toBlob(b => b ? ok(b) : non(new Error(T("Photo illisible."))), "image/jpeg", .85));
 /* Redessine la photo : 2 000 px au plus, et plus aucune métadonnée (date, GPS…). */
 async function preparerPhoto(fichier) {
   const img = await lirePhoto(fichier);
@@ -1409,9 +1520,9 @@ async function preparerPhoto(fichier) {
   img.close();
   return enJpeg(c);
 }
-async function envoyerPhotos(fichiers, urls) {
+async function envoyerPhotos(fichiers, urls, dossier) {
   for (const fichier of fichiers) {
-    const chemin = `${crypto.randomUUID()}.jpg`;
+    const chemin = `${dossier}/${crypto.randomUUID()}.jpg`;
     const { error } = await sb.storage.from("retraites").upload(chemin, await preparerPhoto(fichier), { contentType: "image/jpeg", cacheControl: "31536000" });
     if (error) throw error;
     urls.push(sb.storage.from("retraites").getPublicUrl(chemin).data.publicUrl);
@@ -1422,17 +1533,17 @@ async function effacerPhotos(urls) {
   const base = CONFIG.url + "/storage/v1/object/public/retraites/", noms = urls.filter(u => typeof u === "string" && u.startsWith(base)).map(u => decodeURIComponent(u.slice(base.length)));
   if (!noms.length) return;
   const { error } = await sb.storage.from("retraites").remove(noms);
-  if (error) console.warn("Photos non effacées du stockage", error);
+  if (error) console.warn(T("Photos non effacées du stockage"), error);
 }
 $("#retraiteForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), btn = e.submitter, r = retraiteEditee, nouvelles = [];
   err.textContent = "";
-  if (g("fin") && g("fin") < g("debut")) { err.textContent = "La date de fin doit suivre la date de début."; return; }
+  if (g("fin") && g("fin") < g("debut")) { err.textContent = T("La date de fin doit suivre la date de début."); return; }
   const libelle = btn.textContent;
-  if (f.images.files.length) btn.textContent = "Envoi des photos…";
+  if (f.images.files.length) btn.textContent = T("Envoi des photos…");
   const ok = await ecrire(btn, async () => {
-    await envoyerPhotos([...f.images.files], nouvelles);
+    await envoyerPhotos([...f.images.files], nouvelles, dossierPhotos(r, g("titre"), g("debut")));
     const ligne = { titre: g("titre"), lieu: g("lieu"), date_debut: g("debut"), date_fin: g("fin") || null, participants: entier(g("participants")), invites: entier(g("invites")),
       conversions: entier(g("conversions")), baptemes: entier(g("baptemes")), theme: g("theme"), note: g("note"), images: [...photosGardees, ...nouvelles] };
     return r ? sb.from("retraites").update(ligne).eq("id", r.id) : sb.from("retraites").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id });
@@ -1442,19 +1553,19 @@ $("#retraiteForm").addEventListener("submit", async e => {
   if (r) effacerPhotos((Array.isArray(r.images) ? r.images : []).filter(u => !photosGardees.includes(u)));
   f.reset();
   fermerTout();
-  toast(r ? "Retraite mise à jour." : "Retraite enregistrée.");
+  toast(r ? T("Retraite mise à jour.") : T("Retraite enregistrée."));
 });
 
 /* ======================= Réunions visio ======================= */
 /* La salle elle-même est dans visio.js. */
 const DUREES = [30, 45, 60, 90, 120, 180, 240, 480];
-const fmtDuree = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+const fmtDuree = m => m < 60 ? T`${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
 const finReunion = r => new Date(r.debut_le).getTime() + r.duree * 60000;
 const etatReunion = r => Date.now() >= finReunion(r) ? "passee" : Date.now() >= new Date(r.debut_le) ? "encours" : "avenir";
 
 /* Mêmes horaires que la fonction rejoindre_visio de la base, qui a le dernier mot. */
 const visioOuverte = r => Date.now() >= new Date(r.debut_le) - 15 * 60000 && Date.now() < finReunion(r) + 60 * 60000;
-const boutonVisio = (r, classe) => visioOuverte(r) && h("button", { class: classe, type: "button", "aria-label": `Rejoindre la réunion ${r.titre}`, onclick: () => ouvrirVisio(r) }, "Rejoindre");
+const boutonVisio = (r, classe) => visioOuverte(r) && h("button", { class: classe, type: "button", "aria-label": T`Rejoindre la réunion ${r.titre}`, onclick: () => ouvrirVisio(r) }, T("Rejoindre"));
 
 let etatsAffiches = "";
 const etatsReunions = () => ETAT.reunions.map(r => r.id + etatReunion(r) + visioOuverte(r)).join();
@@ -1462,7 +1573,7 @@ function afficherReunions() {
   etatsAffiches = etatsReunions();
   const debut = r => new Date(r.debut_le), passees = ETAT.reunions.filter(r => etatReunion(r) === "passee").sort((a, b) => debut(b) - debut(a));
   const avenir = ETAT.reunions.filter(r => etatReunion(r) !== "passee").sort((a, b) => debut(a) - debut(b));
-  $("#reunionAvenir").replaceChildren(...(avenir.length ? avenir.map(carteReunion) : [vide("Aucune réunion prévue pour l'instant.", btnAjouter("Planifier une réunion", "add-reunion"))]));
+  $("#reunionAvenir").replaceChildren(...(avenir.length ? avenir.map(carteReunion) : [vide(T("Aucune réunion prévue pour l'instant."), btnAjouter(T("Planifier une réunion"), "add-reunion"))]));
   $("#reunionsPassees").hidden = !passees.length;
   $("#reunionPasse").replaceChildren(...passees.map(carteReunion));
 }
@@ -1472,11 +1583,11 @@ setInterval(() => { if (moi?.valide && etatsReunions() !== etatsAffiches) { affi
 function carteReunion(r) {
   const etat = etatReunion(r), d = dateObj(r.debut_le);
   return h("article", { class: "sortie reunion" + (etat === "passee" ? "" : " avenir") }, boiteDate(r.debut_le),
-    h("div", { class: "main" }, etat === "encours" ? h("span", { class: "pill" }, "En cours") : null, h("h3", null, r.titre),
-      h("div", { class: "lieu" }, [`${d.toLocaleDateString("fr-FR", { weekday: "long" })} à ${fmtHeure(r.debut_le)}`, fmtDuree(r.duree), `organisée par ${r.ajoute_par}`].join(" · "))),
-    visioOuverte(r) ? boutonVisio(r, "btn primary") : etat === "avenir" ? h("span", { class: "ouverture" }, "Ouvre 15 min avant") : null,
-    peutCorriger(r.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette réunion", () => ouvrirReunion(r)), btnIcone("supprimer", "Supprimer cette réunion", async () => {
-      if (await confirmer(`Supprimer « ${r.titre} » ?`, "Elle disparaîtra pour toute l'équipe.")) ecrire(null, () => sb.from("reunions").delete().eq("id", r.id), ["reunions"]);
+    h("div", { class: "main" }, etat === "encours" ? h("span", { class: "pill" }, T("En cours")) : null, h("h3", null, r.titre),
+      h("div", { class: "lieu" }, [`${d.toLocaleDateString(LOC, { weekday: "long" })}, ${fmtHeure(r.debut_le)}`, fmtDuree(r.duree), T`organisée par ${r.ajoute_par}`].join(" · "))),
+    visioOuverte(r) ? boutonVisio(r, "btn primary") : etat === "avenir" ? h("span", { class: "ouverture" }, T("Ouvre 15 min avant")) : null,
+    peutCorriger(r.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", T("Modifier cette réunion"), () => ouvrirReunion(r)), btnIcone("supprimer", T("Supprimer cette réunion"), async () => {
+      if (await confirmer(T`Supprimer « ${r.titre} » ?`, T("Elle disparaîtra pour toute l'équipe."))) ecrire(null, () => sb.from("reunions").delete().eq("id", r.id), ["reunions"]);
     })) : null,
     r.note ? h("p", { class: "note-txt" }, r.note) : null);
 }
@@ -1486,7 +1597,7 @@ function ouvrirReunion(r) {
   const f = $("#reunionForm"), d = r && new Date(r.debut_le);
   f.reset();
   reunionEditee = r?.id || null;
-  $("#mReunionT").textContent = r ? "Modifier la réunion" : "Nouvelle réunion";
+  $("#mReunionT").textContent = r ? T("Modifier la réunion") : T("Nouvelle réunion");
   options(f.duree, [...new Set([...DUREES, r?.duree || 60])].sort((a, b) => a - b).map(m => [fmtDuree(m), String(m)]), String(r?.duree || 60));
   f.date.value = r ? isoJour(d) : aujourdhui();
   if (r) { f.heure.value = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; ["titre", "note"].forEach(k => { f[k].value = r[k] || ""; }); }
@@ -1494,20 +1605,20 @@ function ouvrirReunion(r) {
   ouvrirModal("mReunion");
 }
 $("#btnVisioDirecte").addEventListener("click", async e => {
-  const res = await ecrire(e.currentTarget, () => sb.from("reunions").insert({ titre: `Réunion de ${moi.nom.split(" ")[0]}`, debut_le: new Date().toISOString(), duree: 60, note: "", ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["reunions"]);
+  const res = await ecrire(e.currentTarget, () => sb.from("reunions").insert({ titre: T`Réunion de ${moi.nom.split(" ")[0]}`, debut_le: new Date().toISOString(), duree: 60, note: "", ajoute_par: moi.nom, ajoute_par_id: moi.id }).select().single(), ["reunions"]);
   if (res?.data) ouvrirVisio(res.data);
 });
 $("#reunionForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, g = k => f[k].value.trim(), err = $(".err", f), id = reunionEditee, debut = new Date(`${g("date")}T${g("heure")}`);
   err.textContent = "";
-  if (!g("titre")) { err.textContent = "Indiquez un titre."; return; }
-  if (isNaN(debut)) { err.textContent = "Vérifiez la date et l'heure."; return; }
+  if (!g("titre")) { err.textContent = T("Indiquez un titre."); return; }
+  if (isNaN(debut)) { err.textContent = T("Vérifiez la date et l'heure."); return; }
   const ligne = { titre: g("titre"), debut_le: debut.toISOString(), duree: Number(f.duree.value), note: g("note") };
-  if (!id && etatReunion(ligne) === "passee") { err.textContent = "Cette date est déjà passée."; return; }
+  if (!id && etatReunion(ligne) === "passee") { err.textContent = T("Cette date est déjà passée."); return; }
   if (!await ecrire(e.submitter, () => id ? sb.from("reunions").update(ligne).eq("id", id)
     : sb.from("reunions").insert({ ...ligne, ajoute_par: moi.nom, ajoute_par_id: moi.id }), ["reunions"], err)) return;
   f.reset();
   fermerTout();
-  toast(id ? "Réunion mise à jour." : "Réunion enregistrée.");
+  toast(id ? T("Réunion mise à jour.") : T("Réunion enregistrée."));
 });

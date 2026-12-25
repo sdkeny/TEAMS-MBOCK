@@ -17,22 +17,22 @@ function afficherEntete() {
   const attente = suisAdmin() ? ETAT.profils.filter(enAttente).length : 0;
   $("#meBadge").hidden = !attente;
   $("#meBadge").textContent = attente;
-  $(".who").setAttribute("aria-label", "Compte et données" + (attente ? `, ${pluriel(attente, "demande")} d'accès en attente` : ""));
+  $(".who").setAttribute("aria-label", T("Compte et données") + (attente ? T`, ${pluriel(attente, "demande")} d'accès en attente` : ""));
   const b = $("#bandeau");
   b.hidden = baseAJour;
   if (!baseAJour) b.replaceChildren(h("span", null, suisAdmin()
-    ? "La base de données n'est pas à jour : relancez le script supabase/installation.sql dans Supabase. D'ici là, certaines actions seront refusées."
-    : `Une mise à jour est en cours : certaines actions peuvent être refusées. Prévenez ${CONFIG.superAdmin}.`));
+    ? T("La base de données n'est pas à jour : relancez le script supabase/installation.sql dans Supabase. D'ici là, certaines actions seront refusées.")
+    : T`Une mise à jour est en cours : certaines actions peuvent être refusées. Prévenez ${CONFIG.superAdmin}.`));
 }
 
 function afficherPresence() {
   const gens = enLigne.slice().sort((a, b) => alpha(a.nom, b.nom));
   $("#live").className = "presence-dot " + liaison;
-  $("#presenceTxt").textContent = liaison === "off" ? "Hors ligne" : liaison === "wait" ? "Connexion…" : gens.length ? `${gens.length} en ligne` : "En direct";
+  $("#presenceTxt").textContent = liaison === "off" ? T("Hors ligne") : liaison === "wait" ? T("Connexion…") : gens.length ? T`${gens.length} en ligne` : T("En direct");
   $("#presencePop").replaceChildren(
-    liaison === "off" ? h("p", null, "La liaison en direct est coupée. Vos saisies restent possibles ; celles des autres apparaîtront au retour de la liaison.") : "",
+    liaison === "off" ? h("p", null, T("La liaison en direct est coupée. Vos saisies restent possibles ; celles des autres apparaîtront au retour de la liaison.")) : "",
     ...(gens.length ? gens.map(p => h("div", { class: "pp-row" }, avatar(p.nom, p.id), p.nom, moi && p.id === moi.id ? h("small", null, "vous") : null))
-      : [h("p", null, "Aucun membre en ligne à afficher.")]));
+      : [h("p", null, T("Aucun membre en ligne à afficher."))]));
 }
 function ouvrirPresence(oui) { $("#presencePop").hidden = !oui; $("#presenceBtn").setAttribute("aria-expanded", oui); }
 $("#presenceBtn").addEventListener("click", () => ouvrirPresence($("#presencePop").hidden));
@@ -51,6 +51,7 @@ function toutAfficher() {
   afficherRetraites();
   afficherReunions();
   afficherCalendrier();
+  afficherArchives();
   if (!$("#mData").hidden) afficherDonnees();
   if (ficheOuverte) membre(ficheOuverte) ? ouvrirFiche(ficheOuverte) : fermerTout();
 }
@@ -67,14 +68,14 @@ async function ouvrirDonnees() {
 function afficherDonnees() {
   const aPhoto = !!ETAT.profils.find(p => p.id === moi.id)?.photo;
   $("#accPhoto").replaceChildren(avatar(moi.nom, moi.id, "xl"));
-  $("#btnPhoto").textContent = aPhoto ? "Changer la photo" : "Ajouter une photo";
+  $("#btnPhoto").textContent = aPhoto ? T("Changer la photo") : T("Ajouter une photo");
   $("#btnPhotoRetirer").hidden = !aPhoto;
   $("#accNom").textContent = moi.nom;
   $("#accMail").textContent = moi.email || "";
-  $("#accRole").textContent = suisSuper() ? "Administrateur principal" : suisAdmin() ? "Administrateur" : "Membre";
+  $("#accRole").textContent = suisSuper() ? T("Administrateur principal") : suisAdmin() ? T("Administrateur") : T("Membre");
   const fiche = maFiche(), complet = !!fiche?.tel;
-  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${paysDe(fiche.ville)}`, fiche.statut, nomAssemblee(assemblee(fiche.assemblee_id)) && `assemblée ${nomAssemblee(assemblee(fiche.assemblee_id))}`, fiche.tel || "téléphone à compléter"].filter(Boolean).join(" · ") : "Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.";
-  $("#btnInfos").textContent = complet ? "Modifier mes informations" : "Compléter mes informations";
+  $("#accInfos").textContent = fiche ? [`${fiche.ville}, ${nomPays(paysDe(fiche.ville))}`, T(fiche.statut || ""), nomAssemblee(assemblee(fiche.assemblee_id)) && T`assemblée ${nomAssemblee(assemblee(fiche.assemblee_id))}`, fiche.tel || T("téléphone à compléter")].filter(Boolean).join(" · ") : T("Votre ville et votre statut ne sont pas renseignés : vous n'êtes pas encore sur la carte.");
+  $("#btnInfos").textContent = complet ? T("Modifier mes informations") : T("Compléter mes informations");
   $("#btnInfos").classList.toggle("primary", !complet);
   if (!suisAdmin()) return;
   afficherComptes();
@@ -92,7 +93,7 @@ function afficherComptes() {
   $("#comptesListe").replaceChildren(...liste.sort((a, b) => rang(a) - rang(b) || alpha(a.nom, b.nom)).map(p => {
     const fiche = ETAT.membres.find(m => m.compte_id === p.id);
     const inactif = p.vu_le && new Date(p.vu_le) < limite, moiMeme = p.id === moi.id, agir = !moiMeme && p.role !== "super" && (p.role === "membre" || suisSuper());
-    const etat = enAttente(p) ? "En attente" : p.valide === false ? "Accès fermé" : { super: "Principal", admin: "Admin" }[p.role];
+    const etat = enAttente(p) ? T("En attente") : p.valide === false ? T("Accès fermé") : { super: T("Principal"), admin: T("Admin") }[p.role];
     const rpc = (texte, classe, question, fn, args, fait) => {
       const b = bouton(texte, "sm " + classe, async () => {
         if (question && !await confirmer(...question)) return;
@@ -105,32 +106,32 @@ function afficherComptes() {
       return b;
     };
     const actions = !agir ? [] : p.valide === false ? [
-      rpc("Ouvrir l'accès", "primary", null, "definir_acces", { cible: p.id, ouvert: true }, `${p.nom} peut maintenant se connecter.`),
-      rpc("Supprimer", "danger", [`Supprimer le compte de ${p.nom} ?`, enAttente(p) ? "Sa demande et la fiche créée à l'inscription seront effacées." : "Ses saisies éventuelles restent, signées de son nom."], "supprimer_compte", { cible: p.id }, "Compte supprimé.")
+      rpc(T("Ouvrir l'accès"), "primary", null, "definir_acces", { cible: p.id, ouvert: true }, T`${p.nom} peut maintenant se connecter.`),
+      rpc("Supprimer", "danger", [T`Supprimer le compte de ${p.nom} ?`, enAttente(p) ? T("Sa demande et la fiche créée à l'inscription seront effacées.") : T("Ses saisies éventuelles restent, signées de son nom.")], "supprimer_compte", { cible: p.id }, T("Compte supprimé."))
     ] : [
       suisSuper() ? boutonRole(p, admins) : null,
-      bouton("Mot de passe", "sm", () => reinitMdp(p)),
-      p.role === "membre" ? rpc("Fermer l'accès", "danger", [`Fermer l'accès de ${p.nom} ?`, "Cette personne ne pourra plus rien lire ni écrire. Vous pourrez rouvrir son accès à tout moment.", "Fermer l'accès"],
-        "definir_acces", { cible: p.id, ouvert: false }, "Accès fermé.") : null
+      bouton(T("Mot de passe"), "sm", () => reinitMdp(p)),
+      p.role === "membre" ? rpc(T("Fermer l'accès"), "danger", [T`Fermer l'accès de ${p.nom} ?`, T("Cette personne ne pourra plus rien lire ni écrire. Vous pourrez rouvrir son accès à tout moment."), T("Fermer l'accès")],
+        "definir_acces", { cible: p.id, ouvert: false }, T("Accès fermé.")) : null
     ];
     return h("div", { class: "adm-row" }, avatar(p.nom, p.id, "lg"),
       h("div", { class: "grow" }, h("b", null, p.nom), etat ? h("span", { class: "pill" + (p.valide === false ? " alerte" : "") }, etat) : null, moiMeme ? h("small", null, " vous") : null,
-        h("div", { class: "adm-sous" }, [p.email, fiche ? `${fiche.ville}, ${paysDe(fiche.ville)}` : "", fiche?.statut, nomAssemblee(assemblee(fiche?.assemblee_id)), inactif ? `inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? `vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? `inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "adm-sous" }, [p.email, fiche ? `${fiche.ville}, ${nomPays(paysDe(fiche.ville))}` : "", T(fiche?.statut || ""), nomAssemblee(assemblee(fiche?.assemblee_id)), inactif ? T`inactif depuis le ${fmtDate(p.vu_le)}` : p.vu_le ? T`vu le ${fmtCourt(p.vu_le)}` : "", p.valide === false && p.cree_le ? T`inscrit le ${fmtCourt(p.cree_le)}` : ""].filter(Boolean).join(" · "))),
       h("div", { class: "act" }, actions));
   }));
 }
 function boutonRole(p, admins) {
   const estAdmin = p.role === "admin", plein = !estAdmin && admins >= CONFIG.maxAdmins;
-  const b = bouton(estAdmin ? "Retirer admin" : "Nommer admin", "sm", async () => {
-    if (!await demander(estAdmin ? { titre: `Retirer le rôle d'administrateur à ${p.nom} ?`, texte: "Son compte de membre reste actif.", oui: "Retirer le rôle" }
-      : { titre: `Nommer ${p.nom} administrateur ?`, texte: "Cette personne pourra exporter les données, valider des comptes, supprimer des fiches et saisir les heures de prière.", oui: "Nommer administrateur" })) return;
+  const b = bouton(estAdmin ? T("Retirer admin") : T("Nommer admin"), "sm", async () => {
+    if (!await demander(estAdmin ? { titre: T`Retirer le rôle d'administrateur à ${p.nom} ?`, texte: T("Son compte de membre reste actif."), oui: T("Retirer le rôle") }
+      : { titre: T`Nommer ${p.nom} administrateur ?`, texte: T("Cette personne pourra exporter les données, valider des comptes, supprimer des fiches et saisir les heures de prière d'un groupe."), oui: T("Nommer administrateur") })) return;
     ecrire(b, () => sb.from("profils").update({ role: estAdmin ? "membre" : "admin" }).eq("id", p.id), ["profils"]);
-  }, { disabled: plein, title: plein ? `Maximum atteint : ${CONFIG.maxAdmins} administrateurs.` : null });
+  }, { disabled: plein, title: plein ? T`Maximum atteint : ${CONFIG.maxAdmins} administrateurs.` : null });
   return b;
 }
 $("#chkValidation").addEventListener("change", async e => {
   const c = e.target;
-  if (!c.checked && !await confirmer("Ne plus valider les nouveaux comptes ?", "Toute personne qui trouve l'adresse du site pourra créer un compte et lire aussitôt les noms, les téléphones et les sujets de prière.", "Ne plus valider")) { c.checked = true; return; }
+  if (!c.checked && !await confirmer(T("Ne plus valider les nouveaux comptes ?"), T("Toute personne qui trouve l'adresse du site pourra créer un compte et lire aussitôt le nom des membres, les sujets de prière et les comptes rendus."), T("Ne plus valider"))) { c.checked = true; return; }
   const ok = await ecrire(c, () => sb.from("parametres").upsert({ cle: "validation_comptes", valeur: c.checked ? "oui" : "non", maj_par: moi.nom, maj_le: new Date().toISOString() }, { onConflict: "cle" }), ["parametres"]);
   if (!ok) c.checked = !c.checked;
 });
@@ -140,16 +141,16 @@ function mdpProvisoire() {
   return `${tire("abcdefghjkmnpqrstuvwxyz", 4)}-${tire("abcdefghjkmnpqrstuvwxyz", 4)}-${tire("23456789", 4)}`;
 }
 async function reinitMdp(p) {
-  const nouveau = await demander({ titre: `Nouveau mot de passe pour ${p.nom}`, oui: "Enregistrer", controle: erreurMdp,
-    texte: "Un mot de passe provisoire est proposé ; vous pouvez le modifier. Les appareils de cette personne seront déconnectés.", champ: { label: "Mot de passe provisoire", valeur: mdpProvisoire() } });
+  const nouveau = await demander({ titre: T`Nouveau mot de passe pour ${p.nom}`, oui: T("Enregistrer"), controle: erreurMdp,
+    texte: T("Un mot de passe provisoire est proposé ; vous pouvez le modifier. Les appareils de cette personne seront déconnectés."), champ: { label: T("Mot de passe provisoire"), valeur: mdpProvisoire() } });
   if (!nouveau || !await ecrire(null, () => sb.rpc("admin_reinit_mdp", { cible: p.id, nouveau }))) return;
-  await demander({ titre: "Mot de passe enregistré", oui: "Fermer", info: true, champ: { label: `À transmettre à ${p.nom}`, valeur: nouveau },
-    texte: "Transmettez-le de vive voix ou par message privé, et demandez-lui de le changer depuis son compte. Il ne sera plus affiché." });
+  await demander({ titre: T("Mot de passe enregistré"), oui: T("Fermer"), info: true, champ: { label: T`À transmettre à ${p.nom}`, valeur: nouveau },
+    texte: T("Transmettez-le de vive voix ou par message privé, et demandez-lui de le changer depuis son compte. Il ne sera plus affiché.") });
 }
 $("#btnMdp").addEventListener("click", async () => {
-  const nouveau = await demander({ titre: "Changer mon mot de passe", texte: "Au moins 10 caractères, avec des lettres et des chiffres.", oui: "Enregistrer", controle: erreurMdp,
-    champ: { label: "Nouveau mot de passe", type: "password" } });
-  if (nouveau && await ecrire($("#btnMdp"), () => sb.auth.updateUser({ password: nouveau }))) toast("Mot de passe modifié.");
+  const nouveau = await demander({ titre: T("Changer mon mot de passe"), texte: T("Au moins 10 caractères, avec des lettres et des chiffres."), oui: T("Enregistrer"), controle: erreurMdp,
+    champ: { label: T("Nouveau mot de passe"), type: "password" } });
+  if (nouveau && await ecrire($("#btnMdp"), () => sb.auth.updateUser({ password: nouveau }))) toast(T("Mot de passe modifié."));
 });
 
 /* ---------- Mes informations : pays, ville, statut ---------- */
@@ -185,7 +186,7 @@ $("#infosForm").addEventListener("submit", async e => {
     demenage_le: f.demenage.value, assemblee_id: f.assemblee.value, date_conversion: f.date_conversion.value, annee_conversion: f.annee_conversion.value, annee_integration: f.annee_integration.value } }), ["villes", "membres", "passages"], err)) return;
   f.reset();
   if (!$("#mInfos").hidden) ouvrirDonnees();
-  toast("Vos informations sont enregistrées.");
+  toast(T("Vos informations sont enregistrées."));
 });
 
 /* ---------- Photo de profil ---------- */
@@ -211,7 +212,7 @@ function zoomerCadre(z) {
 async function effacerPhotoProfil(chemin) {
   if (!chemin) return;
   const { error } = await sb.storage.from("profils").remove([chemin]);
-  if (error) console.warn("Photo de profil non effacée du stockage", error);
+  if (error) console.warn(T("Photo de profil non effacée du stockage"), error);
 }
 $("#btnPhoto").addEventListener("click", () => $("#fichierPhoto").click());
 $("#fichierPhoto").addEventListener("change", async e => {
@@ -219,7 +220,7 @@ $("#fichierPhoto").addEventListener("change", async e => {
   e.target.value = "";
   if (!fichier) return;
   let img;
-  try { img = await lirePhoto(fichier); } catch (x) { return informer("Photo non lisible", x.message); }
+  try { img = await lirePhoto(fichier); } catch (x) { return informer(T("Photo non lisible"), x.message); }
   if (!moi?.valide) return img.close();
   cadre?.img.close();
   cadre = { img, x: img.width / 2, y: img.height / 2, zoom: 1 };
@@ -258,14 +259,14 @@ $("#photoEnregistrer").addEventListener("click", async e => {
   if (!ok) { effacerPhotoProfil(chemin); return; }
   effacerPhotoProfil(ancienne);
   if (!$("#mPhoto").hidden) ouvrirDonnees();
-  toast("Photo de profil enregistrée.");
+  toast(T("Photo de profil enregistrée."));
 });
 $("#btnPhotoRetirer").addEventListener("click", async e => {
   const b = e.currentTarget, ancienne = ETAT.profils.find(p => p.id === moi.id)?.photo;
-  if (!await confirmer("Retirer votre photo ?", "Vos initiales s'afficheront à la place.", "Retirer")) return;
+  if (!await confirmer(T("Retirer votre photo ?"), T("Vos initiales s'afficheront à la place."), T("Retirer"))) return;
   if (!await ecrire(b, () => sb.rpc("definir_photo", { chemin: null }), ["profils"])) return;
   effacerPhotoProfil(ancienne);
-  toast("Photo de profil retirée.");
+  toast(T("Photo de profil retirée."));
 });
 
 /* ---------- Conservation : fiches sans activité ---------- */
@@ -278,9 +279,9 @@ function afficherConservation() {
   const limite = isoJour(d), vieilles = ETAT.membres.map(m => [m, derniereActivite(m)]).filter(([, a]) => a && a < limite).sort((a, b) => a[1].localeCompare(b[1]));
   const sansAccord = ETAT.membres.filter(m => !m.consentement && (m.nom || m.tel || m.email || m.note));
   $("#conservation").replaceChildren(
-    h("p", { class: "m-hint" }, vieilles.length ? `${pluriel(vieilles.length, "fiche")} sans activité depuis plus de ${CONFIG.conservation} mois : ouvrez-les pour les mettre à jour ou les supprimer.` : `Aucune fiche sans activité depuis plus de ${CONFIG.conservation} mois.`),
+    h("p", { class: "m-hint" }, vieilles.length ? T`${pluriel(vieilles.length, "fiche")} sans activité depuis plus de ${CONFIG.conservation} mois : ouvrez-les pour les mettre à jour ou les supprimer.` : T`Aucune fiche sans activité depuis plus de ${CONFIG.conservation} mois.`),
     ...vieilles.slice(0, 20).map(([m, a]) => h("div", { class: "adm-row" }, h("button", { class: "lien grow", type: "button", onclick: () => ouvrirFiche(m.id) }, nomComplet(m)), h("span", { class: "adm-sous" }, `${m.ville} · ${fmtDate(a)}`))),
-    sansAccord.length ? h("p", { class: "m-hint" }, `${pluriel(sansAccord.length, "fiche contient", "fiches contiennent")} des coordonnées sans accord enregistré.`) : "");
+    sansAccord.length ? h("p", { class: "m-hint" }, T`${pluriel(sansAccord.length, "fiche contient", "fiches contiennent")} des coordonnées sans accord enregistré.`) : "");
 }
 
 /* ---------- Export et restauration ---------- */
@@ -304,10 +305,10 @@ function cellule(v, tel) {
 }
 $("#btnExportCsv").addEventListener("click", () => {
   if (!suisAdmin()) return;
-  const entete = ["Prénom", "Nom", "Ville", "Pays", "Statut", "Téléphone", "E-mail", "Premier contact", "Rencontre avec le Seigneur", "Arrivée dans l'équipe", "Départ de l'équipe", "Villes précédentes", "Assemblée de maison", "Accord recueilli le", "Ajouté par", "Contexte", "Sujets de prière en cours", "Sujets exaucés", "Commentaires"];
+  const entete = [T("Prénom"), T("Nom"), T("Ville"), T("Pays"), T("Statut"), T("Téléphone"), T("E-mail"), T("Premier contact"), T("Rencontre avec le Seigneur"), T("Arrivée dans l'équipe"), T("Départ de l'équipe"), T("Villes précédentes"), T("Assemblée de maison"), T("Accord recueilli le"), T("Ajouté par"), T("Contexte"), T("Sujets de prière en cours"), T("Sujets exaucés"), T("Commentaires")];
   const lignes = ETAT.membres.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(nomComplet(a), nomComplet(b))).map(m => {
     const p = prieresDe(m.id);
-    return [m.prenom, m.nom, m.ville, paysDe(m.ville), m.statut, m.tel, m.email, jour(m.date_rencontre), jour(m.date_conversion) || m.annee_conversion, m.annee_integration, jour(m.parti_le),
+    return [m.prenom, m.nom, m.ville, nomPays(paysDe(m.ville)), T(m.statut || ""), m.tel, m.email, jour(m.date_rencontre), jour(m.date_conversion) || m.annee_conversion, m.annee_integration, jour(m.parti_le),
       passagesDe(m.id).map(x => `${x.ville} (${periode(x.annee_debut, x.fin_le)})`).join(" | "), nomAssemblee(assemblee(m.assemblee_id)), m.consentement_le, m.ajoute_par, m.note,
       p.filter(x => !x.exauce).map(x => x.texte).join(" | "), p.filter(x => x.exauce).map(x => x.texte).join(" | "), commentairesDe(m.id).length].map((v, i) => cellule(v, i === 5)).join(";");
   });
@@ -329,12 +330,12 @@ $("#fichierImport").addEventListener("change", async e => {
   if (!fichier) return;
   let d;
   try { d = JSON.parse(await fichier.text()); } catch (x) { d = null; }
-  if (!d || !Array.isArray(d.membres) || !Array.isArray(d.villes)) return informer("Fichier non reconnu", "Choisissez une sauvegarde JSON exportée depuis ce site.");
-  if (!await demander({ titre: "Restaurer cette sauvegarde ?", oui: "Restaurer",
-    texte: `${fichier.name} contient ${pluriel(d.membres.length, "fiche")}. Ce qui manque dans la base sera ajouté ; rien de ce qui existe ne sera modifié. Les fiches supprimées depuis cette sauvegarde reviendront.` })) return;
+  if (!d || !Array.isArray(d.membres) || !Array.isArray(d.villes)) return informer(T("Fichier non reconnu"), T("Choisissez une sauvegarde JSON exportée depuis ce site."));
+  if (!await demander({ titre: T("Restaurer cette sauvegarde ?"), oui: T("Restaurer"),
+    texte: T`${fichier.name} contient ${pluriel(d.membres.length, "fiche")}. Ce qui manque dans la base sera ajouté ; rien de ce qui existe ne sera modifié. Les fiches supprimées depuis cette sauvegarde reviendront.` })) return;
   const { profils, parametres, ...donnees } = d;
   const res = await ecrire($("#btnImport"), () => sb.rpc("importer_sauvegarde", { donnees }), TABLES);
-  if (res) informer("Restauration terminée", res.data ? `${pluriel(res.data, "élément ajouté", "éléments ajoutés")}.` : "Tout était déjà dans la base : rien n'a été ajouté.");
+  if (res) informer(T("Restauration terminée"), res.data ? `${pluriel(res.data, "élément ajouté", "éléments ajoutés")}.` : T("Tout était déjà dans la base : rien n'a été ajouté."));
 });
 
 /* ======================= Temps réel ======================= */
@@ -352,15 +353,15 @@ function annoncer(table, n) {
   if (n.ajoute_par_id === moi.id || n.auteur_id === moi.id) return;
   const b = t => h("b", null, t), m = membre(n.membre_id);
   ({
-    membres: () => n.compte_id ? (suisAdmin() && enAttente(ETAT.profils.find(p => p.id === n.compte_id) || {}) ? null : toast(b(nomComplet(n)), ` vient de s'inscrire, ${n.ville}.`)) : toast(b(n.ajoute_par), " a ajouté ", b(nomComplet(n)), `, ${n.ville}.`),
-    prieres: () => toast("Nouveau sujet de prière", m ? [" pour ", b(nomComplet(m))] : "", "."),
-    commentaires: () => toast(b(n.auteur), " a commenté", m ? [" la fiche de ", b(nomComplet(m))] : "", "."),
-    assemblees: () => toast(b(n.ajoute_par), " a créé l'assemblée de maison ", b(n.nom), `, ${n.ville}.`),
-    temps_jeune: () => toast(b(n.ajoute_par), " a défini un jeûne : ", b(n.titre), "."),
-    sorties: () => toast(b(n.ajoute_par), " a enregistré une action évangélique, ", b(endroitAction(n)), "."),
-    retraites: () => toast(b(n.ajoute_par), " a ajouté la retraite ", b(n.titre), "."),
-    reunions: () => toast(b(n.ajoute_par), ...(etatReunion(n) === "encours" ? [" a démarré la réunion ", b(n.titre), "."] : [" a prévu la réunion ", b(n.titre), `, le ${fmtCourt(n.debut_le)} à ${fmtHeure(n.debut_le)}.`])),
-    profils: () => { if (suisAdmin() && n.valide === false) { toast(b(n.nom), " demande un accès."); chargerComptes(); } }
+    membres: () => n.compte_id ? (suisAdmin() && enAttente(ETAT.profils.find(p => p.id === n.compte_id) || {}) ? null : toast(b(nomComplet(n)), T` vient de s'inscrire, ${n.ville}.`)) : toast(b(n.ajoute_par), T(" a ajouté "), b(nomComplet(n)), `, ${n.ville}.`),
+    prieres: () => toast(T("Nouveau sujet de prière"), m ? [T(" pour "), b(nomComplet(m))] : "", "."),
+    commentaires: () => toast(b(n.auteur), T(" a commenté"), m ? [T(" la fiche de "), b(nomComplet(m))] : "", "."),
+    assemblees: () => toast(b(n.ajoute_par), T(" a créé l'assemblée de maison "), b(n.nom), `, ${n.ville}.`),
+    temps_jeune: () => toast(b(n.ajoute_par), T(" a défini un jeûne : "), b(n.titre), "."),
+    sorties: () => toast(b(n.ajoute_par), T(" a enregistré une action évangélique, "), b(endroitAction(n)), "."),
+    retraites: () => toast(b(n.ajoute_par), T(" a ajouté la retraite "), b(n.titre), "."),
+    reunions: () => toast(b(n.ajoute_par), ...(etatReunion(n) === "encours" ? [T(" a démarré la réunion "), b(n.titre), "."] : [T(" a prévu la réunion "), b(n.titre), T`, le ${fmtCourt(n.debut_le)} à ${fmtHeure(n.debut_le)}.`])),
+    profils: () => { if (suisAdmin() && n.valide === false) { toast(b(n.nom), T(" demande un accès.")); chargerComptes(); } }
   })[table]?.();
 }
 function ecouter() {
@@ -383,7 +384,7 @@ function ecouter() {
   const p = canalPresence = sb.channel("presence-mbock", { config: { private: true, presence: { key: moi.id } } });
   p.on("presence", { event: "sync" }, () => {
     const vus = new Map();
-    Object.values(p.presenceState()).flat().forEach(x => { if (x.id) vus.set(x.id, ETAT.profils.find(q => q.id === x.id)?.nom || x.nom || "Membre"); });
+    Object.values(p.presenceState()).flat().forEach(x => { if (x.id) vus.set(x.id, ETAT.profils.find(q => q.id === x.id)?.nom || x.nom || T("Membre")); });
     enLigne = [...vus].map(([id, nom]) => ({ id, nom }));
     afficherPresence();
   });
@@ -424,8 +425,8 @@ function majInscription() {
   f.assembleeNom.required = oui;
   f.statut.required = f.assemblee.required = non;
   const ici = cleVille(f.ville.value), ordre = a => cleVille(a.ville.replace(/ \(.*\)$/, "")) === ici ? 0 : 1;
-  options(f.assemblee, [[listeEssayee ? "Choisir…" : "Chargement…", ""], ...(assembleesInscription || []).slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]),
-    ["Je n'en ai pas, ou elle n'est pas dans la liste", "aucune"]], f.assemblee.value);
+  options(f.assemblee, [[listeEssayee ? T("Choisir…") : T("Chargement…"), ""], ...(assembleesInscription || []).slice().sort((a, b) => ordre(a) - ordre(b) || alpha(a.ville, b.ville) || alpha(a.nom, b.nom)).map(a => [nomAssemblee(a), a.id]),
+    [T("Je n'en ai pas, ou elle n'est pas dans la liste"), "aucune"]], f.assemblee.value);
 }
 async function chargerAssembleesInscription() {
   majInscription();
@@ -462,19 +463,19 @@ async function occupe(e, texte, action) {
   b.disabled = false; b.textContent = avant;
   if (pb) err.textContent = pb;
 }
-form("login").addEventListener("submit", e => occupe(e, "Vérification…", async f => {
+form("login").addEventListener("submit", e => occupe(e, T("Vérification…"), async f => {
   const { error } = await sb.auth.signInWithPassword({ email: f.mail.value.trim(), password: f.pwd.value });
   if (error) return traduire(error);
   f.pwd.value = "";
 }));
-form("signup").addEventListener("submit", e => occupe(e, "Création…", async f => {
+form("signup").addEventListener("submit", e => occupe(e, T("Création…"), async f => {
   const nom = f.nom.value.trim().replace(/\s+/g, " "), mail = f.mail.value.trim();
-  if (nom.split(" ").length < 2) return "Indiquez votre prénom et votre nom.";
+  if (nom.split(" ").length < 2) return T("Indiquez votre prénom et votre nom.");
   const infos = await infosDeclarees(f);
   if (infos.erreur) return infos.erreur;
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
   const oui = f.dirigeant.value === "oui", assembleeNom = f.assembleeNom.value.trim();
-  if (oui && !assembleeNom) return "Indiquez le nom de votre assemblée.";
+  if (oui && !assembleeNom) return T("Indiquez le nom de votre assemblée.");
   const declare = oui ? { statut: "Dirigeant d'assemblée", assemblee_nom: assembleeNom, assemblee_annee: f.assembleeAnnee.value } : { statut: f.statut.value, assemblee_id: f.assemblee.value === "aucune" ? "" : f.assemblee.value };
   const { data, error } = await sb.auth.signUp({ email: mail, password: f.pwd.value, options: { data: { nom, ...infos, ...declare, accord: f.accord.checked }, emailRedirectTo: location.origin + location.pathname } });
   if (error) return traduire(error);
@@ -485,37 +486,37 @@ form("signup").addEventListener("submit", e => occupe(e, "Création…", async f
     form("login").mail.value = mail;
     const err = $(".err", form("login"));
     err.className = "err ok";
-    err.textContent = "Compte créé. Ouvrez l'e-mail de confirmation que vous venez de recevoir, puis connectez-vous.";
+    err.textContent = T("Compte créé. Ouvrez l'e-mail de confirmation que vous venez de recevoir, puis connectez-vous.");
   }
 }));
-form("oubli").addEventListener("submit", e => occupe(e, "Envoi…", async (f, err) => {
+form("oubli").addEventListener("submit", e => occupe(e, T("Envoi…"), async (f, err) => {
   /* Le lien ramène sur cette page : l'adresse doit figurer dans Supabase → Authentication → URL Configuration. */
   const { error } = await sb.auth.resetPasswordForEmail(f.mail.value.trim(), { redirectTo: location.origin + location.pathname });
   if (error) return traduire(error);
   err.className = "err ok";
-  return "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé. Pensez à regarder dans les indésirables.";
+  return T("Si un compte existe pour cette adresse, un e-mail vient d'être envoyé. Pensez à regarder dans les indésirables.");
 }));
-form("reset").addEventListener("submit", e => occupe(e, "Enregistrement…", async f => {
+form("reset").addEventListener("submit", e => occupe(e, T("Enregistrement…"), async f => {
   if (erreurMdp(f.pwd.value)) return erreurMdp(f.pwd.value);
-  if (f.pwd.value !== f.pwd2.value) return "Les deux mots de passe ne correspondent pas.";
+  if (f.pwd.value !== f.pwd2.value) return T("Les deux mots de passe ne correspondent pas.");
   const { error } = await sb.auth.updateUser({ password: f.pwd.value });
   if (error) return traduire(error);
   modeRecup = false;
   f.reset();
-  toast("Mot de passe modifié.");
+  toast(T("Mot de passe modifié."));
   appliquerSession((await sb.auth.getSession()).data.session);
 }));
 const quitter = portee => sb.auth.signOut({ scope: portee });
 $("#btnLogout").addEventListener("click", () => quitter("local"));
 $("#attenteQuitter").addEventListener("click", () => quitter("local"));
 $("#btnLogoutTous").addEventListener("click", async () => {
-  if (await demander({ titre: "Déconnecter tous vos appareils ?", texte: "Il faudra vous reconnecter partout, y compris ici. Utile si vous avez perdu un téléphone.", oui: "Tout déconnecter" })) quitter("global");
+  if (await demander({ titre: T("Déconnecter tous vos appareils ?"), texte: T("Il faudra vous reconnecter partout, y compris ici. Utile si vous avez perdu un téléphone."), oui: T("Tout déconnecter") })) quitter("global");
 });
 $("#attenteVerifier").addEventListener("click", async () => {
   const id = moi?.id;
   moi = null;                       // force un nouveau chargement
   await appliquerSession((await sb.auth.getSession()).data.session);
-  if (moi?.id === id && !moi.valide) toast("Votre demande est toujours en attente.");
+  if (moi?.id === id && !moi.valide) toast(T("Votre demande est toujours en attente."));
 });
 
 /* ======================= Démarrage ======================= */
@@ -544,7 +545,7 @@ $("#bootReload").addEventListener("click", () => location.reload());
 /* Une session enregistrée corrompue bloque le démarrage : on repart à zéro. */
 $("#bootReset").addEventListener("click", async e => {
   e.currentTarget.disabled = true;
-  try { await avecDelai(sb.auth.signOut({ scope: "local" }), "Déconnexion"); } catch (err) {}
+  try { await avecDelai(sb.auth.signOut({ scope: "local" }), T("Déconnexion")); } catch (err) {}
   try { Object.keys(localStorage).filter(k => k.startsWith("sb-")).forEach(k => localStorage.removeItem(k)); } catch (err) {}
   location.reload();
 });
@@ -555,7 +556,7 @@ async function appliquerSession(session) {
   if (enCours) { suivante = { session }; return; }      // ne perd pas une déconnexion arrivée pendant le chargement
   enCours = true;
   try { await ouvrirSession(session); }
-  catch (e) { panne("Base inaccessible", traduire(e), true); }
+  catch (e) { panne(T("Base inaccessible"), traduire(e), true); }
   finally {
     enCours = false;
     if (suivante) { const n = suivante; suivante = undefined; appliquerSession(n.session); }
@@ -573,10 +574,10 @@ async function ouvrirSession(session) {
     fermerTout();
     $("#toasts").replaceChildren();
     ecran("lock");
-    document.title = "TEAMS MBOCK — Connexion";
+    document.title = T("TEAMS MBOCK — Connexion");
     if (erreurLien) {
       ongletAuth("oubli");
-      $(".err", form("oubli")).textContent = "Ce lien n'est plus valable (déjà utilisé ou expiré). Demandez-en un nouveau ci-dessous.";
+      $(".err", form("oubli")).textContent = T("Ce lien n'est plus valable (déjà utilisé ou expiré). Demandez-en un nouveau ci-dessous.");
       erreurLien = "";
     } else ongletAuth("login");
     return;
@@ -588,10 +589,20 @@ async function ouvrirSession(session) {
   if (u.last_sign_in_at && Date.now() - new Date(u.last_sign_in_at) > CONFIG.sessionMax * 864e5) { await quitter("local"); return; }
 
   moi = { id: u.id, nom: u.user_metadata?.nom || u.email, role: "membre", valide: false, email: u.email };
-  const [profil, version] = await avecDelai(Promise.all([sb.from("profils").select("*").eq("id", u.id).maybeSingle(), sb.rpc("version_base")]), "Connexion");
+  const [profil, version] = await avecDelai(Promise.all([sb.from("profils").select("*").eq("id", u.id).maybeSingle(), sb.rpc("version_base")]), T("Connexion"));
   if (profil.error) throw profil.error;
   baseAJour = !version.error && version.data >= VERSION_BASE;
   if (profil.data) Object.assign(moi, { nom: profil.data.nom, role: profil.data.role, valide: profil.data.valide !== false });
+  /* La langue suit le compte d'un appareil à l'autre ; un choix fait ici est gardé dans le compte. */
+  const langueCompte = u.user_metadata?.langue;
+  if (langueChoisie()) {
+    const garde = () => localStorage.removeItem("teams-mbock-langue-choix");
+    if (langueCompte === LANGUE) garde();
+    else sb.auth.updateUser({ data: { langue: LANGUE } }).then(r => { if (!r.error) garde(); }, () => {});
+  } else if (LANGUES[langueCompte] && langueCompte !== LANGUE) {
+    choisirLangue(langueCompte, false);
+    if (langueLocale() === langueCompte) return;
+  }
   if (!moi.valide) {
     $("#attenteNom").textContent = moi.nom;
     ecran("lock");
@@ -607,26 +618,36 @@ async function ouvrirSession(session) {
   ecouter();
 }
 
+$$(".choix-langue").forEach(sel => {
+  options(sel, Object.entries(LANGUES).map(([code, [nom]]) => [nom, code]), LANGUE);
+  $(".langue-nom", sel.parentNode).textContent = LANGUES[LANGUE][0];
+  $(".langue-code", sel.parentNode).textContent = LANGUE.toUpperCase();
+  sel.addEventListener("change", async () => {
+    const l = sel.value;
+    sel.value = LANGUE;
+    if (!appel || await demander({ titre: T("Quitter la réunion"), oui: T("Quitter") })) choisirLangue(l);      // la page se recharge
+  });
+});
 async function demarrer() {
   lierPaysVille(form("signup"));
   lierPaysVille($("#infosForm"));
-  options($("#dlPays"), MONDE.pays.map(p => [p[0], p[0]]));
+  options($("#dlPays"), MONDE.pays.map(p => [nomPays(p[0]), nomPays(p[0])]));
   $$(".super-name").forEach(n => { n.textContent = CONFIG.superAdmin; });
-  $(".rgpd-responsable").textContent = CONFIG.responsable || `L'association porteuse de l'équipe Mbock, représentée sur ce site par ${CONFIG.superAdmin}.`;
-  $(".rgpd-contact").textContent = CONFIG.contactDonnees ? `Écrivez à ${CONFIG.contactDonnees}.` : `Adressez-vous à ${CONFIG.superAdmin} ou à un administrateur.`;
+  $(".rgpd-responsable").textContent = CONFIG.responsable || T`L'association porteuse de l'équipe Mbock, représentée sur ce site par ${CONFIG.superAdmin}.`;
+  $(".rgpd-contact").textContent = CONFIG.contactDonnees ? T`Écrivez à ${CONFIG.contactDonnees}.` : T`Adressez-vous à ${CONFIG.superAdmin} ou à un administrateur.`;
   $("#btnCopierMessage").addEventListener("click", () => navigator.clipboard.writeText($("#messageType").textContent.replace(/\s+/g, " ").trim())
-    .then(() => toast("Message copié."), () => toast("Copie impossible : sélectionnez le texte à la main.")));
+    .then(() => toast(T("Message copié.")), () => toast(T("Copie impossible : sélectionnez le texte à la main."))));
 
   if (!/^https:\/\/.+/.test(CONFIG.url || "") || !CONFIG.key || /COLLER_ICI/.test(CONFIG.url + CONFIG.key))
-    return panne("Configuration manquante", "L'adresse et la clé du projet Supabase ne sont pas renseignées dans config.js. Suivez l'étape 4 d'INSTALLATION.md.");
-  if (!window.supabase) return panne("Site non chargé", "Un fichier nécessaire n'a pas pu être téléchargé. Vérifiez votre connexion Internet puis rechargez la page.");
+    return panne(T("Configuration manquante"), T("L'adresse et la clé du projet Supabase ne sont pas renseignées dans config.js. Suivez l'étape 4 d'INSTALLATION.md."));
+  if (!window.supabase) return panne(T("Site non chargé"), T("Un fichier nécessaire n'a pas pu être téléchargé. Vérifiez votre connexion Internet puis rechargez la page."));
 
   /* Un projet Supabase gratuit mis en pause ne répond plus du tout. */
-  try { await avecDelai(fetch(CONFIG.url + "/auth/v1/health", { headers: { apikey: CONFIG.key } }), "Serveur"); }
+  try { await avecDelai(fetch(CONFIG.url + "/auth/v1/health", { headers: { apikey: CONFIG.key } }), T("Serveur")); }
   catch (e) {
-    return panne(navigator.onLine ? "Service momentanément indisponible" : "Pas de connexion Internet", navigator.onLine
-      ? `La base de l'équipe ne répond pas. Réessayez dans quelques minutes. Si cela dure, prévenez ${CONFIG.superAdmin} : le projet Supabase est peut-être en pause (bouton « Restore project » sur supabase.com/dashboard).`
-      : "Vérifiez votre réseau, puis rechargez la page.");
+    return panne(navigator.onLine ? T("Service momentanément indisponible") : T("Pas de connexion Internet"), navigator.onLine
+      ? T`La base de l'équipe ne répond pas. Réessayez dans quelques minutes. Si cela dure, prévenez ${CONFIG.superAdmin} : le projet Supabase est peut-être en pause (bouton « Restore project » sur supabase.com/dashboard).`
+      : T("Vérifiez votre réseau, puis rechargez la page."));
   }
 
   sb = window.supabase.createClient(CONFIG.url, CONFIG.key);
@@ -641,13 +662,13 @@ async function demarrer() {
   setTimeout(async () => {
     if (sessionTraitee) return;
     try { appliquerSession((await sb.auth.getSession()).data.session); }
-    catch (e) { panne("Base inaccessible", traduire(e), true); }
+    catch (e) { panne(T("Base inaccessible"), traduire(e), true); }
   }, 4000);
 }
 
 /* Filet de sécurité : l'écran de chargement ne tourne jamais sans fin. */
 setTimeout(() => {
-  if (!$("#boot").hidden && !$("#bootSpin").hidden) panne("Connexion trop longue", "La base n'a pas répondu. Cela vient souvent d'une session enregistrée devenue invalide.", true);
+  if (!$("#boot").hidden && !$("#bootSpin").hidden) panne(T("Connexion trop longue"), T("La base n'a pas répondu. Cela vient souvent d'une session enregistrée devenue invalide."), true);
 }, 25000);
 
 demarrer();

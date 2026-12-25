@@ -10,8 +10,9 @@
    Ordre de chargement : noyau.js, pages.js, visio.js, compte.js.
    ======================================================================= */
 
+traduirePage();
 const CONFIG = {
-  superAdmin: "l'administrateur principal",
+  superAdmin: T("l'administrateur principal"),
   maxAdmins: 4,
   responsable: "", contactDonnees: "", photos: [],
   ...(window.MBOCK_CONFIG || {}),    // url, key… : voir config.js
@@ -19,7 +20,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 23;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 25;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
@@ -28,7 +29,7 @@ const STATUTS = [
   { nom: "Rétrograde",     couleur: "var(--st-retrograde)" }
 ];
 const PARTI = "A quitté l'équipe";     // ce n'est pas un statut : la fiche porte une date de départ
-const VUES = { accueil: "Accueil", effectifs: "Effectifs", prier: "Prier", jeune: "Jeûne", evangelisation: "Actions évangéliques", retraites: "Retraites", reunions: "Réunions", calendrier: "Calendrier de Fabrice" };
+const VUES = { accueil: T("Accueil"), effectifs: T("Effectifs"), prier: T("Prière"), jeune: T("Jeûne"), evangelisation: T("Actions évangéliques"), retraites: T("Retraites"), reunions: T("Réunions"), calendrier: T("Calendrier de Fabrice"), archives: T("Archives") };
 const TABLES = ["villes", "membres", "commentaires", "prieres", "profils", "sorties", "retraites", "priere_heures", "parametres", "objectifs", "reunions", "passages", "temps_jeune", "jeune_inscrits", "assemblees", "importunites", "calendrier"];
 const cleDe = table => table === "villes" ? "nom" : "id";
 
@@ -65,22 +66,23 @@ function ico(nom) {
 const bouton = (texte, classe, action, attrs) => h("button", { class: "btn " + (classe || ""), type: "button", onclick: action, ...attrs }, texte);
 
 const norm = t => (t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\s-]+/g, " ").trim();
-const pluriel = (n, mot, motPl = mot + "s") => `${nombre(n)} ${n > 1 ? motPl : mot}`;
-const nombre = n => Number(n || 0).toLocaleString("fr-FR");
+/* Un mot invariable en français a sa traduction au pluriel sous « mot + ». */
+const pluriel = (n, un, pl = un + "s") => `${nombre(n)} ${T((LANGUE === "fr" ? n > 1 : n !== 1) ? un === pl && Object.hasOwn(MOTS, pl + " +") ? pl + " +" : pl : un)}`;
+const nombre = n => Number(n || 0).toLocaleString(LOC);
 const jour = v => (v || "").slice(0, 10);
 const isoJour = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const aujourdhui = () => isoJour(new Date());
 const moisCourant = () => aujourdhui().slice(0, 7);
 /* Une date seule reste ce jour-là ; un instant est converti à l'heure locale. */
 const dateObj = iso => { if (!iso) return null; const d = new Date(iso.length > 10 ? iso : iso + "T00:00:00"); return isNaN(d) ? null : d; };
-const fmtDate = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "—"; };
-const fmtCourt = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—"; };
-const fmtHeure = iso => dateObj(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ");
-const fmtH = n => (Math.round(n * 100) / 100).toLocaleString("fr-FR");
+const fmtDate = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString(LOC, { day: "numeric", month: "long", year: "numeric" }) : "—"; };
+const fmtCourt = iso => { const d = dateObj(iso); return d ? d.toLocaleDateString(LOC, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—"; };
+const fmtHeure = iso => dateObj(iso).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit" }).replace(":", LANGUE === "fr" ? " h " : ":");
+const fmtH = n => (Math.round(n * 100) / 100).toLocaleString(LOC);
 const somme = (liste, cle) => liste.reduce((t, x) => t + (Number(x[cle]) || 0), 0);
 const entier = v => Math.max(0, parseInt(v, 10) || 0);
 const recent = cle => (a, b) => (b[cle] || "").localeCompare(a[cle] || "");
-const alpha = (a, b) => a.localeCompare(b, "fr");
+const alpha = (a, b) => a.localeCompare(b, LANGUE);
 
 const nomComplet = m => `${m.prenom} ${m.nom}`.trim();
 const initiales = nom => (nom || "?").split(/\s+/).filter(Boolean).map(x => x[0]).slice(0, 2).join("").toUpperCase() || "?";
@@ -123,7 +125,7 @@ function creneau(date, debut, fin) {
 }
 
 const reglesMdp = p => ({ len: p.length >= 10, mix: /[a-zA-ZÀ-ÿ]/.test(p) && /[0-9]/.test(p) });
-const erreurMdp = p => { const r = reglesMdp(p); return !r.len ? "Le mot de passe doit faire au moins 10 caractères." : !r.mix ? "Mélangez lettres et chiffres." : ""; };
+const erreurMdp = p => { const r = reglesMdp(p); return !r.len ? T("Le mot de passe doit faire au moins 10 caractères.") : !r.mix ? T("Mélangez lettres et chiffres.") : ""; };
 
 /* Seules les photos de notre espace de stockage (ou du dossier images/) sont
    affichées : une adresse « javascript: » glissée dans la base est ignorée. */
@@ -132,7 +134,7 @@ const photoSure = url => typeof url === "string" && (url.startsWith(CONFIG.url +
 function avecDelai(promesse, quoi) {
   let t;
   return Promise.race([promesse, new Promise((_, non) => {
-    t = setTimeout(() => non(new Error(`${quoi} : pas de réponse après ${CONFIG.delai} secondes.`)), CONFIG.delai * 1000);
+    t = setTimeout(() => non(new Error(T`${quoi} : pas de réponse après ${CONFIG.delai} secondes.`)), CONFIG.delai * 1000);
   })]).finally(() => clearTimeout(t));
 }
 
@@ -140,24 +142,24 @@ function avecDelai(promesse, quoi) {
 function traduire(erreur) {
   const msg = typeof erreur === "string" ? erreur : `${erreur?.message || ""} ${erreur?.code || ""}`.trim();
   const regles = [
-    [/rate limit/i, "Trop d'e-mails envoyés récemment par le site. Réessayez dans une heure."],
-    [/error sending/i, `L'e-mail n'a pas pu être envoyé. Demandez à ${CONFIG.superAdmin} un nouveau mot de passe : c'est possible depuis le site, sans e-mail.`],
-    [/invalid login credentials/i, "E-mail ou mot de passe incorrect."],
-    [/email not confirmed/i, "Votre e-mail n'est pas encore confirmé. Ouvrez le message reçu à l'inscription."],
-    [/already registered/i, "Un compte existe déjà avec cet e-mail. Connectez-vous, ou utilisez « Mot de passe oublié »."],
-    [/different from the old/i, "Choisissez un mot de passe différent de l'ancien."],
-    [/weak|pwned|password should/i, "Ce mot de passe est trop simple ou trop connu. Choisissez-en un autre."],
-    [/for security purposes.*seconds/i, "Trop de demandes rapprochées. Patientez une minute avant de réessayer."],
-    [/invalid.*email|email.*invalid/i, "Cette adresse e-mail n'est pas valable."],
-    [/signups? not allowed|signup.*disabled/i, "Les inscriptions sont fermées. Contactez un administrateur."],
-    [/reauthentication|session.*(missing|not found)|jwt expired|refresh token/i, "Votre session a expiré. Reconnectez-vous."],
-    [/row-level security|permission denied|42501/i, "Votre compte n'a pas le droit de faire cette action."],
-    [/failed to fetch|networkerror|load failed/i, "Pas de connexion Internet. Vérifiez votre réseau puis réessayez."],
-    [/mime type|invalid_mime/i, "Format de photo non accepté : utilisez JPEG, PNG ou WebP."],
-    [/exceeded the maximum/i, "Photo trop lourde : 5 Mo au plus."],
-    [/does not exist|schema cache|PGRST20[245]|bucket not found/i, `La base n'est pas à jour. ${CONFIG.superAdmin} doit relancer le script installation.sql dans Supabase.`]
+    [/rate limit/i, T("Trop d'e-mails envoyés récemment par le site. Réessayez dans une heure.")],
+    [/error sending/i, T`L'e-mail n'a pas pu être envoyé. Demandez à ${CONFIG.superAdmin} un nouveau mot de passe : c'est possible depuis le site, sans e-mail.`],
+    [/invalid login credentials/i, T("E-mail ou mot de passe incorrect.")],
+    [/email not confirmed/i, T("Votre e-mail n'est pas encore confirmé. Ouvrez le message reçu à l'inscription.")],
+    [/already registered/i, T("Un compte existe déjà avec cet e-mail. Connectez-vous, ou utilisez « Mot de passe oublié ».")],
+    [/different from the old/i, T("Choisissez un mot de passe différent de l'ancien.")],
+    [/weak|pwned|password should/i, T("Ce mot de passe est trop simple ou trop connu. Choisissez-en un autre.")],
+    [/for security purposes.*seconds/i, T("Trop de demandes rapprochées. Patientez une minute avant de réessayer.")],
+    [/invalid.*email|email.*invalid/i, T("Cette adresse e-mail n'est pas valable.")],
+    [/signups? not allowed|signup.*disabled/i, T("Les inscriptions sont fermées. Contactez un administrateur.")],
+    [/reauthentication|session.*(missing|not found)|jwt expired|refresh token/i, T("Votre session a expiré. Reconnectez-vous.")],
+    [/row-level security|permission denied|42501/i, T("Votre compte n'a pas le droit de faire cette action.")],
+    [/failed to fetch|networkerror|load failed/i, T("Pas de connexion Internet. Vérifiez votre réseau puis réessayez.")],
+    [/mime type|invalid_mime/i, T("Format de photo non accepté : utilisez JPEG, PNG ou WebP.")],
+    [/exceeded the maximum/i, T("Photo trop lourde : 5 Mo au plus.")],
+    [/does not exist|schema cache|PGRST20[245]|bucket not found/i, T`La base n'est pas à jour. ${CONFIG.superAdmin} doit relancer le script installation.sql dans Supabase.`]
   ];
-  return (regles.find(([re]) => re.test(msg)) || [0, (typeof erreur === "string" ? erreur : erreur?.message) || "Erreur inconnue."])[1];
+  return (regles.find(([re]) => re.test(msg)) || [0, T((typeof erreur === "string" ? erreur : erreur?.message) || "") || T("Erreur inconnue.")])[1];
 }
 
 /* ======================= État ======================= */
@@ -221,7 +223,7 @@ function villes() {
 async function charger(table) {
   const PAGE = 1000, lignes = [];
   for (let debut = 0; ; debut += PAGE) {
-    const r = await avecDelai(sb.from(table).select("*").order(cleDe(table)).range(debut, debut + PAGE - 1), "Chargement des données");
+    const r = await avecDelai(sb.from(table).select("*").order(cleDe(table)).range(debut, debut + PAGE - 1), T("Chargement des données"));
     if (r.error && !baseAJour && /PGRST205|42P01/.test(r.error.code)) { tablesAbsentes.add(table); break; }
     if (r.error) throw r.error;
     tablesAbsentes.delete(table);
@@ -264,7 +266,7 @@ async function ecrire(btn, action, tables = [], zoneErreur = null) {
   if (btn) btn.disabled = false;
   if (res?.error) {
     const m = traduire(res.error);
-    if (zoneErreur) zoneErreur.textContent = m; else informer("Action impossible", m);
+    if (zoneErreur) zoneErreur.textContent = m; else informer(T("Action impossible"), m);
     return null;
   }
   if (tables.length) await rafraichir(...tables);
@@ -339,8 +341,9 @@ function fermerTout() {
 async function fermerSiPossible() {
   if (!$("#mQuestion").hidden) return repondre(null);
   if (!$("#mAssemblee").hidden && retourAssemblee) return revenirAssemblee();
+  if (!$("#mPhotos").hidden && photoVue) return voirPhoto(null);
   const modifie = $$(".modal form").some(x => !x.closest(".modal").hidden && x.dataset.modifie);
-  if (modifie && !await confirmer("Abandonner la saisie ?", "Ce que vous avez écrit dans ce formulaire sera perdu.", "Abandonner")) return;
+  if (modifie && !await confirmer(T("Abandonner la saisie ?"), T("Ce que vous avez écrit dans ce formulaire sera perdu."), T("Abandonner"))) return;
   fermerTout();
 }
 $$(".modal form").forEach(f => {
@@ -364,7 +367,7 @@ document.addEventListener("keydown", e => {
 /* Question au milieu de l'écran. Renvoie true / la valeur saisie ;
    false si le second bouton est choisi, null si la fenêtre est fermée. */
 let reponse = null, avantQuestion = null;
-function demander({ titre, texte = "", oui = "Confirmer", non = "Annuler", danger = false, champ = null, info = false, controle = null }) {
+function demander({ titre, texte = "", oui = T("Confirmer"), non = T("Annuler"), danger = false, champ = null, info = false, controle = null }) {
   if (reponse) repondre(null);
   avantQuestion = document.activeElement;
   $("#qTitre").textContent = titre;
@@ -398,8 +401,8 @@ function repondre(v) {
 }
 $("#qNon").addEventListener("click", () => repondre(false));
 $("#qValeur").addEventListener("keydown", e => { if (e.key === "Enter") $("#qOui").click(); });
-const confirmer = (titre, texte, oui = "Supprimer") => demander({ titre, texte, oui, danger: true });
-const informer = (titre, texte) => demander({ titre, texte, oui: "Fermer", info: true });
+const confirmer = (titre, texte, oui = T("Supprimer")) => demander({ titre, texte, oui, danger: true });
+const informer = (titre, texte) => demander({ titre, texte, oui: T("Fermer"), info: true });
 
 /* Remplit une liste déroulante, sans la toucher si rien n'a changé. */
 function options(sel, liste, valeur) {
@@ -440,7 +443,7 @@ async function remplirVillesDe(f, choix = "") {
   if (document.activeElement === f.ville) f.ville.dispatchEvent(new Event("chercher"));
   const ind = MONDE.indicatifs;
   if (!ind) return;
-  options(f.indicatif, Object.keys(ind).map(p => [`+${ind[p]} ${p}`, p]));
+  options(f.indicatif, Object.keys(ind).map(p => [`+${ind[p]} ${nomPays(p)}`, p]));
   if (ind[pays]) f.indicatif.value = pays;
 }
 /* Commence par, puis un mot commence par, puis contient. */
@@ -468,9 +471,9 @@ function lierRechercheVille(f) {
   const montrer = () => {
     fermer();
     const trouvees = f._villes && chercherVilles(f._villes, champ.value);
-    liste.replaceChildren(...(!trouvees ? [h("li", { class: "info" }, "Chargement des villes…")]
+    liste.replaceChildren(...(!trouvees ? [h("li", { class: "info" }, T("Chargement des villes…"))]
       : trouvees.length ? trouvees.map((v, i) => h("li", { id: `${liste.id}-${i}`, role: "option", "aria-selected": "false", onclick: () => choisir(v.nom) }, v.nom))
-      : [h("li", { class: "info" }, f._libre ? "Ville inconnue : vérifiez l'orthographe, ou indiquez son pays pour l'ajouter." : "Aucune ville trouvée. Vérifiez le pays, ou choisissez la ville la plus proche.")]));
+      : [h("li", { class: "info" }, f._libre ? T("Ville inconnue : vérifiez l'orthographe, ou indiquez son pays pour l'ajouter.") : T("Aucune ville trouvée. Vérifiez le pays, ou choisissez la ville la plus proche."))]));
     liste.hidden = false;
     liste.scrollTop = 0;
     champ.setAttribute("aria-expanded", "true");
@@ -491,7 +494,7 @@ function lierRechercheVille(f) {
   });
 }
 function lierPaysVille(f) {
-  options(f.pays, MONDE.pays.map(p => [p[0], p[0]]));
+  options(f.pays, MONDE.pays.map(p => [nomPays(p[0]), p[0]]).sort((a, b) => alpha(a[0], b[0])));
   $$("option", f.pays).forEach(o => { o.defaultSelected = o.value === "France"; });
   f.pays.value = "France";
   f.pays.addEventListener("change", () => remplirVillesDe(f));
@@ -510,19 +513,19 @@ function separerTel(f, tel) {
 async function infosDeclarees(f) {
   await chargerVilles();
   const ind = MONDE.indicatifs;
-  if (!ind) return { erreur: "Les listes n'ont pas pu être chargées. Vérifiez votre connexion Internet, puis rechargez la page." };
+  if (!ind) return { erreur: T("Les listes n'ont pas pu être chargées. Vérifiez votre connexion Internet, puis rechargez la page.") };
   const pays = f.pays.value, ville = villeExacte(f)?.nom;
-  if (!ville) return { erreur: f.ville.value.trim() ? `« ${f.ville.value.trim()} » n'est pas dans la liste (${pays}). Choisissez une ville proposée, ou la plus proche.` : "Indiquez votre ville." };
+  if (!ville) return { erreur: f.ville.value.trim() ? T`« ${f.ville.value.trim()} » n'est pas dans la liste (${nomPays(pays)}). Choisissez une ville proposée, ou la plus proche.` : T("Indiquez votre ville.") };
   const b = MONDE.pays.find(p => p[0] === pays)[1], e = ETAT.villes.find(x => x.pays === pays && x.nom === ville);
   const v = villeConnue(ville, pays) || (e ? [e.nom, pays, e.lat, e.lon] : [ville, pays, (b[1] + b[3]) / 2, (b[0] + b[2]) / 2]);
   /* Un numéro tapé avec son + ou son 00 garde son propre indicatif. */
   const saisi = f.tel.value.trim();
-  if (/[^\d\s().+/-]/.test(saisi)) return { erreur: "Le numéro de téléphone ne doit contenir que des chiffres." };
+  if (/[^\d\s().+/-]/.test(saisi)) return { erreur: T("Le numéro de téléphone ne doit contenir que des chiffres.") };
   let n = saisi.replace(/[^\d+]/g, "").replace(/^00/, "+"), code = ind[f.indicatif.value];
   if (n.startsWith("+" + code)) n = n.slice(1 + code.length);
-  if (n.startsWith("+")) return /^\+\d{8,15}$/.test(n) ? { pays, ville: v[0], lat: v[2], lon: v[3], tel: n } : { erreur: "Vérifiez votre numéro de téléphone." };
+  if (n.startsWith("+")) return /^\+\d{8,15}$/.test(n) ? { pays, ville: v[0], lat: v[2], lon: v[3], tel: n } : { erreur: T("Vérifiez votre numéro de téléphone.") };
   if (ZERO_LOCAL.has(code)) n = n.replace(/^0/, "");
-  if (!/^\d{6,12}$/.test(n) || (code === "33" && n.length !== 9)) return { erreur: code === "33" ? "Le numéro de téléphone doit avoir 10 chiffres, par exemple 06 12 34 56 78." : "Vérifiez votre numéro de téléphone : il semble trop court ou trop long." };
+  if (!/^\d{6,12}$/.test(n) || (code === "33" && n.length !== 9)) return { erreur: code === "33" ? T("Le numéro de téléphone doit avoir 10 chiffres, par exemple 06 12 34 56 78.") : T("Vérifiez votre numéro de téléphone : il semble trop court ou trop long.") };
   return { pays, ville: v[0], lat: v[2], lon: v[3], tel: `+${code} ${n.length % 2 ? n[0] + n.slice(1).replace(/(\d\d)/g, " $1") : n.replace(/(\d\d)(?=\d)/g, "$1 ")}` };
 }
 
@@ -530,7 +533,7 @@ async function infosDeclarees(f) {
    Les villes de l'équipe viennent d'abord, puis la France, puis les autres pays. */
 function villesPossibles() {
   const nue = v => v.pays && v.nom.endsWith(` (${v.pays})`) ? v.nom.slice(0, -v.pays.length - 3) : v.nom;
-  const entree = (nom, pays, plus) => { const texte = pays === "France" ? nom : `${nom} (${pays})`; return { nom: texte, cle: cleVille(texte), simple: cleVille(nom), pays, ...plus }; };
+  const entree = (nom, pays, plus) => { const texte = pays === "France" ? nom : `${nom} (${nomPays(pays)})`; return { nom: texte, cle: cleVille(texte), simple: cleVille(nom), pays, ...plus }; };
   const equipe = villes().map(v => entree(nue(v), v.pays, { ville: v.nom })), vues = new Set(equipe.map(v => v.pays + "|" + v.simple)), france = [], monde = [];
   MONDE.villes.forEach(([nom, pays, lat, lon]) => {
     const v = entree(nom, pays, { base: nom, lat, lon }), k = pays + "|" + v.simple;
@@ -543,7 +546,7 @@ function villesPossibles() {
 function remplirVilles(form, valeur) {
   form._villes = villesPossibles();
   form.ville.value = form._villes.find(v => v.ville && v.ville === valeur)?.nom || valeur || "";
-  form.nouveauPays.value = "France";
+  form.nouveauPays.value = nomPays("France");
   majPaysVille(form);
   chargerVilles().then(() => {                                   // la liste complète arrive ensuite
     form._villes = villesPossibles();
@@ -568,11 +571,11 @@ async function villeChoisie(form) {
   form._villes = villesPossibles();
   majPaysVille(form);
   const texte = form.ville.value.trim().replace(/\s+/g, " "), v = villeExacte(form);
-  if (!texte) return { erreur: "Indiquez la ville." };
+  if (!texte) return { erreur: T("Indiquez la ville.") };
   if (v?.ville) return { ville: v.ville };
-  if (!v && $(".ville-pays", form).hidden) return { erreur: `« ${texte} » n'est pas une ville connue. Choisissez une ville proposée sous le champ.` };
-  const pays = v ? v.pays : MONDE.pays.find(x => norm(x[0]) === norm(form.nouveauPays.value))?.[0];
-  if (!pays) return { erreur: "Choisissez le pays dans la liste proposée." };
+  if (!v && $(".ville-pays", form).hidden) return { erreur: T`« ${texte} » n'est pas une ville connue. Choisissez une ville proposée sous le champ.` };
+  const pays = v ? v.pays : MONDE.pays.find(x => [x[0], nomPays(x[0])].some(p => norm(p) === norm(form.nouveauPays.value)))?.[0];
+  if (!pays) return { erreur: T("Choisissez le pays dans la liste proposée.") };
   let nom = v ? v.base : texte;
   if (ETAT.villes.some(x => norm(x.nom) === norm(nom))) nom = `${nom} (${pays})`;   // homonyme dans un autre pays
   const { error } = await sb.from("villes").insert({ nom, pays, lat: v ? v.lat : null, lon: v ? v.lon : null, effectif: 0 });
@@ -585,7 +588,7 @@ function allerVers(v, { historique = true } = {}) {
   vue = VUES[v] ? v : "accueil";
   $$(".view").forEach(n => { n.hidden = n.dataset.page !== vue; });
   $$("#mainnav .navlink").forEach(b => { if (b.dataset.view === vue) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-  document.title = `${VUES[vue]} — TEAMS MBOCK`;
+  document.title = T`${VUES[vue]} — TEAMS MBOCK`;
   if (historique && location.hash !== "#" + vue) history.pushState(null, "", "#" + vue);
   scrollTo(0, 0);
 }

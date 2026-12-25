@@ -13,6 +13,7 @@
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="js/theme.js"></script>
+<script src="js/langue.js"></script>
 </head>
 <body>
 
@@ -48,6 +49,8 @@
   <symbol id="i-telecharger" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></symbol>
   <symbol id="i-importer" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14"/></symbol>
   <symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-archives" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4.500" rx="1.200"/><path d="M5 9v8.500a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
+  <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 7a2 2 0 0 1 2-2h3.800l2.200 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-livre" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z"/><path d="M12 6.5V19.5"/></symbol>
 </svg>
 
@@ -135,7 +138,7 @@
       <label class="inp"><span>Mot de passe</span><input name="pwd" type="password" autocomplete="new-password" required></label>
       <ul class="rules"><li data-rule="len"><i></i>Au moins 10 caractères</li><li data-rule="mix"><i></i>Des lettres et des chiffres</li></ul>
       <label class="case"><input name="accord" type="checkbox" required>
-        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison. La carte affiche un total par ville.</small></span></label>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom et, si vous en ajoutez une, votre photo. Votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison ne sont visibles que de vous et des administrateurs. La carte affiche un total par ville.</small></span></label>
       <p class="lock-intro">Un administrateur validera votre demande avant l'ouverture de votre accès.</p>
       <div class="err" role="alert"></div>
       <button class="btn primary lock-go" type="submit">Créer mon compte</button>
@@ -149,6 +152,7 @@
       <button class="lock-link" type="button" id="attenteQuitter">Se déconnecter</button>
     </div>
 
+    <label class="btn-langue lock-langue" title="Langue"><svg class="ico"><use href="#i-monde"/></svg><span class="langue-nom"></span><span class="langue-code" aria-hidden="true"></span><select class="choix-langue" autocomplete="off" aria-label="Langue"></select></label>
     <p class="lock-note">Les échanges sont chiffrés et les données ne sont lisibles que par les membres validés.
       <button class="lien" type="button" data-action="rgpd">Données personnelles</button></p>
   </div>
@@ -164,12 +168,13 @@
     <nav class="mainnav" id="mainnav" aria-label="Pages">
       <button class="navlink" type="button" data-view="accueil"><svg class="ico"><use href="#i-accueil"/></svg><span>Accueil</span></button>
       <button class="navlink" type="button" data-view="effectifs"><svg class="ico"><use href="#i-effectifs"/></svg><span>Effectifs</span></button>
-      <button class="navlink" type="button" data-view="prier"><svg class="ico"><use href="#i-prier"/></svg><span>Prier</span></button>
+      <button class="navlink" type="button" data-view="prier"><svg class="ico"><use href="#i-prier"/></svg><span>Prière</span></button>
       <button class="navlink" type="button" data-view="jeune"><svg class="ico"><use href="#i-jeune"/></svg><span>Jeûne</span></button>
       <button class="navlink" type="button" data-view="evangelisation"><svg class="ico"><use href="#i-evangelisation"/></svg><span>Actions<span class="nav-long"> évangéliques</span></span></button>
       <button class="navlink" type="button" data-view="retraites"><svg class="ico"><use href="#i-retraites"/></svg><span>Retraites</span></button>
       <button class="navlink" type="button" data-view="reunions"><svg class="ico"><use href="#i-reunions"/></svg><span>Réunions</span></button>
       <button class="navlink" type="button" data-view="calendrier"><svg class="ico"><use href="#i-calendrier"/></svg><span>Calendrier<span class="nav-long"> Fabrice</span></span></button>
+      <button class="navlink nav-grand" type="button" data-view="archives"><svg class="ico"><use href="#i-archives"/></svg><span>Archives</span></button>
     </nav>
     <div class="presence" id="presence">
       <button class="presence-btn" id="presenceBtn" type="button" aria-expanded="false" aria-controls="presencePop">
@@ -177,6 +182,7 @@
       </button>
       <div class="presence-pop" id="presencePop" hidden></div>
     </div>
+    <label class="btn-theme btn-langue" title="Langue"><svg class="ico"><use href="#i-monde"/></svg><span class="langue-nom"></span><span class="langue-code" aria-hidden="true"></span><select class="choix-langue" autocomplete="off" aria-label="Langue"></select></label>
     <button class="btn-theme" type="button" id="btnTheme" aria-label="Changer de thème, clair ou sombre" title="Thème clair ou sombre"><svg class="ico"><use href="#i-theme"/></svg><span class="lib">Changer de thème</span></button>
     <button class="who" type="button" data-action="data" aria-label="Compte et données">
       <span class="av" id="meAv" aria-hidden="true">?</span><span class="who-name" id="meName"></span><span class="who-badge" id="meBadge" hidden></span>
@@ -198,13 +204,13 @@
         <p class="hero-sub">Une équipe, plusieurs villes, une mission : évangéliser, accompagner chaque personne rencontrée et prier les uns pour les autres.</p>
         <div class="hero-cta">
           <button class="btn hero-primary" type="button" data-action="add-membre"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle fiche</button>
-          <button class="btn on-hero" type="button" data-action="add-sortie">Nouvelle action</button>
+          <button class="btn on-hero admin-only" type="button" data-action="add-sortie">Nouvelle action</button>
         </div>
       </div>
       <svg class="hero-carte" id="heroCarte" aria-hidden="true"></svg>
     </section>
     <section class="bilan-panneau" aria-labelledby="bilanT">
-      <header><h2 id="bilanT">Bilan global</h2><p>Toute l'équipe, depuis le début</p></header>
+      <header><h2 id="bilanT">Bilan global</h2><p>Toute l'équipe, depuis le début</p><button class="btn sm" type="button" data-goto="archives"><svg class="ico"><use href="#i-archives"/></svg>Années passées</button><button class="btn sm admin-only" type="button" data-pdf="general"><svg class="ico"><use href="#i-telecharger"/></svg>Rapport général</button></header>
       <div class="bilan-grille" id="bilan"></div>
       <button class="bilan-plus" type="button" id="bilanPlus" aria-expanded="false" aria-controls="bilan">Voir tous les chiffres</button>
     </section>
@@ -236,6 +242,7 @@
   <section class="view" data-page="effectifs" hidden>
     <div class="view-head">
       <div class="grow"><h1>Effectifs</h1><p>Les personnes suivies par l'équipe, pays par pays et ville par ville.</p></div>
+      <button class="btn admin-only" type="button" data-pdf="effectifs" aria-label="Exporter en PDF"><svg class="ico"><use href="#i-telecharger"/></svg><span><span class="pdf-long">Exporter en </span>PDF</span></button>
       <button class="btn primary" type="button" data-action="add-membre"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle fiche</button>
     </div>
     <dl class="kpis" id="kpiEffectifs"></dl>
@@ -325,7 +332,8 @@
   <!-- ======================= PRIER ======================= -->
   <section class="view" data-page="prier" hidden>
     <div class="view-head">
-      <div class="grow"><h1>Prier</h1><p>Portons ensemble les besoins confiés par l'équipe et les personnes rencontrées.</p></div>
+      <div class="grow"><h1>Prière</h1><p>Portons ensemble les besoins confiés par l'équipe et les personnes rencontrées.</p></div>
+      <button class="btn admin-only" type="button" data-pdf="prier" aria-label="Exporter en PDF"><svg class="ico"><use href="#i-telecharger"/></svg><span><span class="pdf-long">Exporter en </span>PDF</span></button>
     </div>
     <dl class="kpis" id="kpiPrier"></dl>
 
@@ -338,7 +346,9 @@
     <div class="grid-prier" data-volet-prier="sujets">
       <section class="panel">
         <div class="panel-head"><h2>Importunité</h2></div>
-        <p class="panel-sub">Sujets pour lesquels nous prions avec insistance. Indiquez combien de fois, et combien de temps, vous avez prié pour chacun. L'objectif est facultatif.</p>
+        <p class="panel-sub">Prier avec insistance, jusqu'à la réponse. Choisissez un sujet, priez, puis faites votre compte rendu : les prières de toute l'équipe s'additionnent.</p>
+        <details class="pr-nouveau admin-only" id="prNouveau">
+          <summary class="btn"><svg class="ico"><use href="#i-plus"/></svg><span>Nouveau sujet de prière</span></summary>
         <form class="line-form" id="prForm">
           <input name="texte" type="text" maxlength="500" placeholder="Nouveau sujet de prière" autocomplete="off" required aria-label="Nouveau sujet de prière">
           <input name="personne" type="text" list="dlNoms" placeholder="Pour qui ? (vide : toute l'équipe)" autocomplete="off" aria-label="Personne concernée, facultatif">
@@ -346,6 +356,7 @@
           <button class="btn primary" type="submit">Ajouter</button>
         </form>
         <div class="err" role="alert"></div>
+        </details>
         <div id="prayList"></div>
       </section>
       <section class="panel">
@@ -357,10 +368,11 @@
     <div class="grid-prier egal" data-volet-prier="heures" hidden>
       <section class="panel">
         <div class="panel-head"><h2>Heures de prière</h2></div>
-        <p class="panel-sub">Total prié = durée × nombre de participants. Le temps d'importunité s'y ajoute tout seul.</p>
-        <form class="heure-form admin-only" id="heureForm">
+        <p class="panel-sub" id="heureAide"></p>
+        <p class="mes-heures" id="mesHeures"></p>
+        <form class="heure-form" id="heureForm">
           <label class="inp"><span>Date</span><input name="date" type="date" required></label>
-          <label class="inp"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
+          <label class="inp" id="champGens"><span>Participants</span><input name="participants" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="ex. 10" required></label>
           <label class="inp"><span>Début</span><input name="debut" type="time"></label>
           <label class="inp"><span>Fin</span><input name="fin" type="time"></label>
           <label class="inp"><span>ou durée en heures</span><input name="nb" type="number" min="0" max="500" step="0.25" inputmode="decimal"></label>
@@ -369,7 +381,7 @@
         </form>
         <div class="live-calc" id="heureLive" role="status"></div>
         <div class="err" role="alert"></div>
-        <label class="coche"><input type="checkbox" id="voirJournal" autocomplete="off" aria-controls="blocJournal"> Afficher le détail des temps de prière</label>
+        <label class="coche"><input type="checkbox" id="voirJournal" autocomplete="off" aria-controls="blocJournal"> <span id="voirJournalTxt">Afficher le détail des temps de prière</span></label>
         <div id="blocJournal" hidden>
           <ul class="journal" id="heureJournal"></ul>
           <button class="btn sm ghost danger admin-only" type="button" id="btnResetHeures">Remettre toutes les heures à zéro</button>
@@ -398,9 +410,22 @@
   </section>
 
   <!-- ======================= JEÛNE ======================= -->
+  <!-- ======================= ARCHIVES ======================= -->
+  <section class="view" data-page="archives" hidden>
+    <div class="view-head">
+      <div class="grow"><h1>Archives</h1><p>Ce que l'équipe a vécu, année par année. Choisissez une année.</p></div>
+      <button class="btn admin-only" type="button" id="btnArcPdf"><svg class="ico"><use href="#i-telecharger"/></svg>L'année en PDF</button>
+    </div>
+    <div class="arc-annees" id="arcAnnees" role="group" aria-label="Année"></div>
+    <section class="bilan-panneau" aria-labelledby="arcTitre"><header><h2 id="arcTitre"></h2></header><div class="bilan-grille ouvert" id="arcBilan"></div></section>
+    <div id="arcParties"></div>
+    <p class="arc-aide admin-only">Il manque un souvenir ? Ajoutez une action ou une retraite avec sa date : elle se range toute seule dans la bonne année.</p>
+  </section>
+
   <section class="view" data-page="jeune" hidden>
     <div class="view-head">
       <div class="grow"><h1>Jeûne</h1><p>Atteignons ensemble l'objectif : jeûnez, puis ajoutez votre compte rendu. Chacun participe selon sa santé.</p></div>
+      <button class="btn admin-only" type="button" data-pdf="jeune" aria-label="Exporter en PDF"><svg class="ico"><use href="#i-telecharger"/></svg><span><span class="pdf-long">Exporter en </span>PDF</span></button>
       <button class="btn primary admin-only" type="button" data-action="add-jeune"><svg class="ico"><use href="#i-plus"/></svg>Nouveau jeûne</button>
     </div>
     <dl class="kpis" id="kpiJeune"></dl>
@@ -420,7 +445,8 @@
   <section class="view" data-page="evangelisation" hidden>
     <div class="view-head">
       <div class="grow"><h1>Actions évangéliques</h1><p>Ce que l'équipe a fait, dans les villes et en ligne, et les fruits que nous avons vus.</p></div>
-      <button class="btn primary" type="button" data-action="add-sortie"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle action</button>
+      <button class="btn admin-only" type="button" data-pdf="evangelisation" aria-label="Exporter en PDF"><svg class="ico"><use href="#i-telecharger"/></svg><span><span class="pdf-long">Exporter en </span>PDF</span></button>
+      <button class="btn primary admin-only" type="button" data-action="add-sortie"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle action</button>
     </div>
     <dl class="kpis" id="kpiSorties"></dl>
     <div class="onglets" id="ongletsActions" role="group" aria-label="Affichage des actions évangéliques">
@@ -445,10 +471,11 @@
   <section class="view" data-page="retraites" hidden>
     <div class="view-head">
       <div class="grow"><h1>Retraites</h1><p>Nos temps de ressourcement, à venir et déjà vécus.</p></div>
-      <button class="btn primary" type="button" data-action="add-retraite"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle retraite</button>
+      <button class="btn primary admin-only" type="button" data-action="add-retraite"><svg class="ico"><use href="#i-plus"/></svg>Nouvelle retraite</button>
     </div>
     <dl class="kpis" id="kpiRetraites"></dl>
     <section id="avenirPanel" hidden><h2 class="titre-liste">À venir</h2><div id="retraiteAvenir"></div></section>
+    <section id="dossiersPanel" hidden><h2 class="titre-liste">Photos des retraites</h2><div class="dossiers" id="dossiersPhotos"></div></section>
     <section><h2 class="titre-liste">Passées</h2><div id="retraitePasse"></div></section>
   </section>
 
@@ -643,6 +670,13 @@
   </div>
   <p class="consigne">Pour le PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d'impression.</p>
 </div>
+<!-- ======================= Rapports PDF ======================= -->
+<div class="modal petite" id="mRapPdf" role="dialog" aria-modal="true" aria-labelledby="mRapPdfT" hidden>
+  <div class="modal-tete"><h2 id="mRapPdfT">Exporter en PDF</h2>
+    <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
+  <div class="choix" id="rapChoix"></div>
+  <p class="consigne">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».</p>
+</div>
 <div id="impression" aria-hidden="true"></div>
 
 <!-- ======================= Détail d'un événement du calendrier ======================= -->
@@ -678,7 +712,7 @@
 
 <!-- ======================= Importunité ======================= -->
 <div class="modal" id="mImportunite" role="dialog" aria-modal="true" aria-labelledby="mImportuniteT" hidden>
-  <h2 id="mImportuniteT">Importunité</h2>
+  <h2 id="mImportuniteT">Mon compte rendu</h2>
   <p class="imp-sujet" id="impSujet"></p>
   <div class="imp-objectif" id="impObjectif">
     <div class="imp-obj-tete"><b id="impObjectifTxt"></b><button class="lien" type="button" id="btnCible">Fixer un objectif</button></div>
@@ -700,7 +734,7 @@
     <div class="err" role="alert"></div>
     <div class="modal-foot">
       <button class="btn ghost" type="button" data-close>Annuler</button>
-      <button class="btn primary" type="submit">Ajouter</button>
+      <button class="btn primary" type="submit">Enregistrer</button>
     </div>
   </form>
   <p class="imp-total" id="impTotal"></p>
@@ -790,6 +824,15 @@
 </div>
 
 <!-- ======================= Retraite ======================= -->
+<!-- Le dossier photos d'une retraite : ses vignettes, puis une photo en grand -->
+<div class="modal album" id="mPhotos" role="dialog" aria-modal="true" aria-labelledby="mPhotosT" hidden>
+  <div class="modal-tete"><div><h2 id="mPhotosT"></h2><p class="meta" id="mPhotosInfo"></p></div>
+    <button class="btn icon ghost" type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-fermer"/></svg></button></div>
+  <div class="err" role="alert" id="mPhotosErr"></div>
+  <div id="albumCorps"></div>
+  <input type="file" id="albumFichiers" accept="image/jpeg,image/png,image/webp" multiple hidden aria-label="Ajouter des photos">
+</div>
+
 <div class="modal" id="mRetraite" role="dialog" aria-modal="true" aria-labelledby="mRetraiteT" hidden>
   <h2 id="mRetraiteT">Nouvelle retraite</h2>
   <form id="retraiteForm">
@@ -866,7 +909,7 @@
   <section class="admin-only">
     <h3>Comptes <span class="pill" id="adminCount"></span></h3>
     <label class="case super-only"><input type="checkbox" id="chkValidation">
-      <span><b>Valider chaque nouveau compte</b><small>Recommandé : sinon, toute personne qui trouve l'adresse du site peut s'inscrire et lire les fiches.</small></span></label>
+      <span><b>Valider chaque nouveau compte</b><small>Recommandé : sinon, toute personne qui trouve l'adresse du site peut s'inscrire et lire les informations de l'équipe.</small></span></label>
     <div id="comptesListe"></div>
   </section>
 
@@ -905,7 +948,7 @@
       <label class="inp full"><span>Arrivée dans l'équipe (facultatif)</span><input name="annee_integration" type="number" inputmode="numeric" step="1" data-annee></label>
       <div class="inp full"><span>Téléphone</span><div class="tel-duo"><select name="indicatif" aria-label="Indicatif du pays" required></select><input name="tel" type="tel" maxlength="25" autocomplete="tel-national" placeholder="Votre numéro" aria-label="Numéro de téléphone" required></div></div>
       <label class="case full"><input name="accord" type="checkbox" required>
-        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom, votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison. La carte affiche un total par ville.</small></span></label>
+        <span><b>J'accepte que l'équipe conserve ces informations</b><small>Les membres validés verront votre nom et, si vous en ajoutez une, votre photo. Votre e-mail, votre téléphone, votre ville, votre statut et votre assemblée de maison ne sont visibles que de vous et des administrateurs. La carte affiche un total par ville.</small></span></label>
     </div>
     <div class="err" role="alert"></div>
     <div class="modal-foot">
@@ -936,7 +979,7 @@
   <p><b>Responsable.</b> <span class="rgpd-responsable"></span></p>
   <p><b>Ce que nous conservons.</b> Pour une personne rencontrée : son prénom et sa ville et, seulement si elle l'accepte, son nom, son téléphone,
     son e-mail, la date et le contexte de la rencontre, son statut, son assemblée de maison, la date de sa rencontre avec le Seigneur, ses années dans l'équipe et ses villes précédentes, des commentaires de suivi et des sujets de prière.
-    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, son assemblée de maison, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe et ses comptes rendus, la date de sa dernière connexion
+    Pour un membre qui a un compte : son nom, son e-mail, son téléphone, son pays, sa ville, son statut dans l'équipe, son assemblée de maison, la date de sa rencontre avec le Seigneur s'il l'indique, les jeûnes auxquels il participe et ses comptes rendus, ses heures de prière, la date de sa dernière connexion
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>
@@ -944,7 +987,7 @@
     Les autres membres validés voient des totaux sans nom, le nom et la photo des comptes, le nom des dirigeants d'assemblée, les sujets de prière de toute l'équipe et les comptes rendus de jeûne. Les administrateurs seuls peuvent exporter les données.</p>
   <p><b>Combien de temps.</b> Les fiches sans activité depuis 24 mois sont signalées aux administrateurs pour être supprimées.</p>
   <p><b>Où.</b> La base est hébergée par Supabase et le site par GitHub, tous deux liés par leurs conditions de traitement des données.
-    Le site n'utilise ni publicité ni mesure d'audience ; votre navigateur conserve seulement votre session et votre choix de thème.
+    Le site n'utilise ni publicité ni mesure d'audience ; votre navigateur conserve seulement votre session, votre thème et votre langue.
     Pendant une réunion visio, votre nom, votre voix et votre image passent par LiveKit, un prestataire vidéo. Le site n'enregistre pas les réunions.</p>
   <p><b>Vos droits.</b> Vous pouvez demander à consulter, corriger ou effacer vos données, ou retirer votre accord à tout moment.
     <span class="rgpd-contact"></span> La réponse intervient sous un mois. Vous pouvez aussi saisir la CNIL (cnil.fr).</p>
@@ -973,6 +1016,8 @@
 <script src="js/noyau.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/calendrier.js"></script>
+<script src="js/rapports.js"></script>
+<script src="js/archives.js"></script>
 <script src="js/visio.js"></script>
 <script src="js/compte.js"></script>
 </body>

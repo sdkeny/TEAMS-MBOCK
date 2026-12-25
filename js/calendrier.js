@@ -1,7 +1,8 @@
 "use strict";
 /* Calendrier de Fabrice MBOCK : mois par mois, saisi à la main ou importé d'un fichier Excel. */
 
-const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const moisDans = loc => Array.from({ length: 12 }, (_, m) => new Date(2001, m, 1).toLocaleDateString(loc, { month: "long" }));
+const MOIS = moisDans(LOC).map(t => t[0].toUpperCase() + t.slice(1));
 const isoDate = (a, m, j) => `${a}-${String(m + 1).padStart(2, "0")}-${String(j).padStart(2, "0")}`;
 const joursDuMois = (a, m) => new Date(a, m + 1, 0).getDate();
 const calVue = { annee: new Date().getFullYear(), mois: new Date().getMonth(), mode: "mois" };
@@ -9,11 +10,11 @@ const JOUR_COURT = { weekday: "short", day: "numeric", month: "short" }, JOUR_LO
 
 /* La couleur vient du texte lui-même : rien de plus à saisir. Le premier type reconnu l'emporte. */
 const TYPES = [
-  ["siege", "Siège", /\bsiege/],
-  ["retraite", "Retraite", /\bretraite|\bret\b/],
+  ["siege", T("Siège"), /\bsiege/],
+  ["retraite", T("Retraite"), /\bretraite|\bret\b/],
   ["kmer", "Kmer", /\bkmer|\bumpj/],
   ["jev", "JEV", /\bjev/],
-  ["autre", "Autre", /./],
+  ["autre", T("Autre"), /./],
 ];
 const typeDe = texte => { const n = norm(texte); return TYPES.find(t => t[2].test(n)) || TYPES[4]; };
 
@@ -29,7 +30,7 @@ function periodes(lignes) {
   return out;
 }
 const libelleJours = (p, format = JOUR_COURT) => {
-  const f = iso => dateObj(iso).toLocaleDateString("fr-FR", format);
+  const f = iso => dateObj(iso).toLocaleDateString(LOC, format);
   return p.debut === p.fin ? f(p.debut) : `${f(p.debut)} → ${f(p.fin)}`;
 };
 const nbJours = p => Math.round((dateObj(p.fin) - dateObj(p.debut)) / 864e5) + 1;
@@ -51,11 +52,11 @@ function vueMois(toutes) {
   const { annee, mois } = calVue, auj = aujourdhui(), debut = isoDate(annee, mois, 1), fin = isoDate(annee, mois, joursDuMois(annee, mois));
   const lundi = new Date(annee, mois, 1 - (new Date(annee, mois, 1).getDay() + 6) % 7), semaines = [];
   for (const d = lundi; isoJour(d) <= fin; d.setDate(d.getDate() + 7)) semaines.push(semaineCal(d, toutes));
-  $("#calGrille").replaceChildren(h("div", { class: "cal-noms", "aria-hidden": "true" }, ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."].map(x => h("span", null, x))), ...semaines);
+  $("#calGrille").replaceChildren(h("div", { class: "cal-noms", "aria-hidden": "true" }, [T("Lun."), T("Mar."), T("Mer."), T("Jeu."), T("Ven."), T("Sam."), T("Dim.")].map(x => h("span", null, x))), ...semaines);
   /* Sur téléphone, le détail se lit dans cette liste. */
   const liste = toutes.filter(p => p.debut <= fin && p.fin >= debut);
-  $("#calListe").replaceChildren(...(liste.length ? liste.map(p => h("li", null, h("button", { type: "button", class: `cal-ligne t-${p.type[0]}${p.fin < auj ? " passe" : ""}`, onclick: () => ouvrirDetail(p) }, h("b", null, p.texte), h("span", null, libelleJours(p), p.debut <= auj && p.fin >= auj ? " · en ce moment" : ""))))
-    : [h("li", { class: "muted-line" }, "Rien de prévu ce mois-ci.")]));
+  $("#calListe").replaceChildren(...(liste.length ? liste.map(p => h("li", null, h("button", { type: "button", class: `cal-ligne t-${p.type[0]}${p.fin < auj ? " passe" : ""}`, onclick: () => ouvrirDetail(p) }, h("b", null, p.texte), h("span", null, libelleJours(p), p.debut <= auj && p.fin >= auj ? T(" · en ce moment") : ""))))
+    : [h("li", { class: "muted-line" }, T("Rien de prévu ce mois-ci."))]));
 }
 /* L'année d'un coup d'œil : douze petits mois, un clic ouvre le mois. */
 function vueAnnee(toutes) {
@@ -68,15 +69,15 @@ function vueAnnee(toutes) {
       if (p) n++;
       return h("span", { class: `${p ? `pris t-${p.type[0]}` : ""}${iso === auj ? " auj" : ""}`, title: p ? p.texte : null, style: i ? null : `grid-column:${(new Date(annee, m, 1).getDay() + 6) % 7 + 1}` }, i + 1);
     });
-    return h("button", { type: "button", class: "cal-mini", "aria-label": `${nom} ${annee}, ${pluriel(n, "jour")} pris`, onclick: () => allerMois(annee, m, "mois") }, h("span", { class: "cal-mini-tete" }, h("b", null, nom), h("small", null, n ? pluriel(n, "jour") : "libre")), h("span", { class: "cal-mini-jours", "aria-hidden": "true" }, cases));
+    return h("button", { type: "button", class: "cal-mini", "aria-label": T`${nom} ${annee}, ${pluriel(n, "jour")} pris`, onclick: () => allerMois(annee, m, "mois") }, h("span", { class: "cal-mini-tete" }, h("b", null, nom), h("small", null, n ? pluriel(n, "jour") : T("libre"))), h("span", { class: "cal-mini-jours", "aria-hidden": "true" }, cases));
   }));
 }
 function afficherCalendrier() {
   const { annee, mois, mode } = calVue, auj = aujourdhui(), toutes = periodes(ETAT.calendrier), parAn = mode === "annee";
   $("#calTitre").textContent = parAn ? String(annee) : `${MOIS[mois]} ${annee}`;
   $$("#calMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
-  $("#calPrec").setAttribute("aria-label", parAn ? "Année précédente" : "Mois précédent");
-  $("#calSuiv").setAttribute("aria-label", parAn ? "Année suivante" : "Mois suivant");
+  $("#calPrec").setAttribute("aria-label", parAn ? T("Année précédente") : T("Mois précédent"));
+  $("#calSuiv").setAttribute("aria-label", parAn ? T("Année suivante") : T("Mois suivant"));
   $("#calVueMois").hidden = parAn;
   $("#calAnneeVue").hidden = !parAn;
   $("#calVide").hidden = ETAT.calendrier.length > 0;
@@ -85,7 +86,7 @@ function afficherCalendrier() {
   const suite = toutes.filter(p => p.fin >= auj).slice(0, 4);
   $("#calProchain").hidden = !suite.length;
   $("#calSuite").replaceChildren(...suite.map(p => h("li", null, h("button", { type: "button", class: `t-${p.type[0]}`, onclick: () => ouvrirDetail(p) },
-    h("span", null, p.debut <= auj ? "En ce moment" : libelleJours(p)), h("b", null, p.texte)))));
+    h("span", null, p.debut <= auj ? T("En ce moment") : libelleJours(p)), h("b", null, p.texte)))));
 }
 function allerMois(annee, mois, mode = calVue.mode) {
   const d = new Date(annee, mois, 1);
@@ -115,7 +116,7 @@ $("#mCalModifier").addEventListener("click", () => ouvrirDate(detailCal));
 $("#mCalSupprimer").addEventListener("click", async () => {
   const p = detailCal;
   fermerTout();
-  if (await confirmer(`Supprimer « ${p.texte} » ?`, libelleJours(p))) ecrire(null, () => sb.from("calendrier").delete().in("id", p.lignes.map(x => x.id)), ["calendrier"]);
+  if (await confirmer(T`Supprimer « ${p.texte} » ?`, libelleJours(p))) ecrire(null, () => sb.from("calendrier").delete().in("id", p.lignes.map(x => x.id)), ["calendrier"]);
 });
 
 /* ---------- Ajouter ou modifier une date ---------- */
@@ -124,7 +125,7 @@ function ouvrirDate(p) {
   const f = $("#dateForm"), auj = aujourdhui(), ici = isoDate(calVue.annee, calVue.mois, 1);
   f.reset();
   dateEditee = p;
-  $("#mDateT").textContent = p ? "Modifier la date" : "Ajouter une date";
+  $("#mDateT").textContent = p ? T("Modifier la date") : T("Ajouter une date");
   f.debut.value = p ? p.debut : auj.slice(0, 7) === ici.slice(0, 7) ? auj : ici;
   f.fin.value = p && p.fin !== p.debut ? p.fin : "";
   f.texte.value = p ? p.texte : "";
@@ -135,10 +136,10 @@ $("#btnDate").addEventListener("click", () => ouvrirDate(null));
 $("#dateForm").addEventListener("submit", async e => {
   e.preventDefault();
   const f = e.target, err = $(".err", f), texte = f.texte.value.trim().replace(/\s+/g, " "), debut = f.debut.value, fin = f.fin.value || debut, jours = [];
-  if (!texte) { err.textContent = "Indiquez ce qui est prévu."; return; }
-  if (fin < debut) { err.textContent = "La fin ne peut pas précéder le début."; return; }
+  if (!texte) { err.textContent = T("Indiquez ce qui est prévu."); return; }
+  if (fin < debut) { err.textContent = T("La fin ne peut pas précéder le début."); return; }
   for (let d = new Date(debut + "T12:00"); jours.length <= 92 && isoDate(d.getFullYear(), d.getMonth(), d.getDate()) <= fin; d.setDate(d.getDate() + 1)) jours.push(isoDate(d.getFullYear(), d.getMonth(), d.getDate()));
-  if (jours.length > 92) { err.textContent = "Une période ne peut pas dépasser 3 mois."; return; }
+  if (jours.length > 92) { err.textContent = T("Une période ne peut pas dépasser 3 mois."); return; }
   const anciens = dateEditee?.lignes.map(x => x.id) || [];
   /* Les nouvelles lignes d'abord : si l'envoi échoue, rien n'est perdu. */
   if (!await ecrire(e.submitter, () => sb.from("calendrier").insert(jours.map(j => ({ jour: j, texte, ajoute_par: moi.nom, ajoute_par_id: moi.id }))), anciens.length ? [] : ["calendrier"], err)) return;
@@ -147,7 +148,7 @@ $("#dateForm").addEventListener("submit", async e => {
   fermerTout();
   const [a, m] = debut.split("-").map(Number);
   allerMois(a, m - 1, "mois");
-  toast(dateEditee ? "Date mise à jour." : "Date ajoutée au calendrier.");
+  toast(dateEditee ? T("Date mise à jour.") : T("Date ajoutée au calendrier."));
 });
 
 /* ---------- Lire un fichier Excel (.xlsx) ----------
@@ -193,7 +194,7 @@ async function lireClasseur(tampon) {
 }
 /* Deux présentations : les mois côte à côte (jour, lettre, texte), ou une liste « date, texte ». */
 function datesDuClasseur(feuilles, nomFichier) {
-  const out = new Map(), noms = MOIS.map(norm);
+  const out = new Map(), noms = new Map(Object.values(LANGUES).flatMap(([, loc]) => moisDans(loc).map((t, m) => [norm(t), m])));     // un fichier dans n'importe quelle langue du site
   const ajouter = (iso, t) => { const texte = String(t).trim().replace(/\s+/g, " ").slice(0, 200); if (texte) out.set(`${iso}|${norm(texte)}`, { jour: iso, texte }); };
   feuilles.forEach(f => {
     const lire = (l, c) => f.cellules.get(`${l},${c}`);
@@ -201,7 +202,7 @@ function datesDuClasseur(feuilles, nomFichier) {
     const annee = Number(titres.map(t => /(?:^|\D)(20\d\d)(?!\d)/.exec(String(t))?.[1]).find(Boolean)) || 0;
     for (let l = 1; l <= Math.min(f.lignes, 15); l++) {
       const mois = [];
-      for (let c = 1; c <= Math.min(f.colonnes, 60); c++) { const i = noms.indexOf(norm(String(lire(l, c) ?? ""))); if (i >= 0) mois.push([c, i]); }
+      for (let c = 1; c <= Math.min(f.colonnes, 60); c++) { const i = noms.get(norm(String(lire(l, c) ?? ""))); if (i !== undefined) mois.push([c, i]); }
       if (mois.length < 2) continue;
       if (!annee) throw new Error("annee");
       mois.forEach(([c, m], n) => {
@@ -230,48 +231,48 @@ $("#calFichier").addEventListener("change", async e => {
   const fichier = e.target.files[0], btn = $("#btnCalFichier");
   e.target.value = "";
   if (!fichier) return;
-  if (!/\.xlsx$/i.test(fichier.name)) return informer("Ce fichier ne peut pas être lu", "Choisissez un fichier Excel (.xlsx). Depuis Google Sheets : Fichier, Télécharger, Microsoft Excel (.xlsx).");
-  if (fichier.size > 5e6) return informer("Fichier trop lourd", "Le fichier ne doit pas dépasser 5 Mo.");
+  if (!/\.xlsx$/i.test(fichier.name)) return informer(T("Ce fichier ne peut pas être lu"), T("Choisissez un fichier Excel (.xlsx). Depuis Google Sheets : Fichier, Télécharger, Microsoft Excel (.xlsx)."));
+  if (fichier.size > 5e6) return informer(T("Fichier trop lourd"), T("Le fichier ne doit pas dépasser 5 Mo."));
   btn.disabled = true;
   let dates = null, souci = "";
   try { dates = datesDuClasseur(await lireClasseur(await fichier.arrayBuffer()), fichier.name); }
-  catch (x) { souci = x.message === "annee" ? "L'année n'est écrite nulle part. Ajoutez-la dans le titre, par exemple « Calendrier 2027 »." : "Le fichier est abîmé ou protégé, ou votre navigateur est trop ancien."; }
+  catch (x) { souci = x.message === "annee" ? T("L'année n'est écrite nulle part. Ajoutez-la dans le titre, par exemple « Calendrier 2027 ».") : T("Le fichier est abîmé ou protégé, ou votre navigateur est trop ancien."); }
   btn.disabled = false;
-  if (!dates?.length) return informer("Aucune date trouvée", souci || "Le fichier doit avoir les mois côte à côte (jour, lettre, ce qui est prévu), ou une date et un texte sur chaque ligne.");
+  if (!dates?.length) return informer(T("Aucune date trouvée"), souci || T("Le fichier doit avoir les mois côte à côte (jour, lettre, ce qui est prévu), ou une date et un texte sur chaque ligne."));
   const annees = [...new Set(dates.map(d => d.jour.slice(0, 4)))], deja = ETAT.calendrier.filter(x => annees.includes(jour(x.jour).slice(0, 4))).length;
-  const ex = periodes(dates).slice(0, 3).map(p => `${libelleJours(p)} : ${p.texte}`).join(" ; ");
-  if (!await confirmer(`Importer le calendrier ${annees.join(", ")} ?`, `${pluriel(dates.length, "jour")} trouvés, par exemple ${ex}. ${deja ? `Les ${pluriel(deja, "jour")} déjà enregistrés pour ${annees.join(", ")} seront remplacés, y compris ceux ajoutés à la main.` : ""}`, deja ? "Remplacer" : "Importer")) return;
+  const ex = periodes(dates).slice(0, 3).map(p => `${libelleJours(p)}${DEUXPTS}${p.texte}`).join(" ; ");
+  if (!await confirmer(T`Importer le calendrier ${annees.join(", ")} ?`, T`${pluriel(dates.length, "jour")} trouvés, par exemple ${ex}. ${deja ? T`Les ${pluriel(deja, "jour")} déjà enregistrés pour ${annees.join(", ")} seront remplacés, y compris ceux ajoutés à la main.` : ""}`, deja ? T("Remplacer") : T("Importer"))) return;
   const res = await ecrire(btn, () => sb.rpc("remplacer_calendrier", { lignes: dates }), ["calendrier"]);
   if (!res) return;
   if (!annees.includes(String(calVue.annee))) allerMois(Number(annees[0]), 0);
-  toast(`Calendrier ${annees.join(", ")} importé : ${pluriel(dates.length, "jour")}.`);
+  toast(T`Calendrier ${annees.join(", ")} importé : ${pluriel(dates.length, "jour")}.`);
 });
 
 /* ======================= Export ======================= */
-const MOIS_LETTRES = ["D", "L", "M", "M", "J", "V", "S"];
+const MOIS_LETTRES = Array.from({ length: 7 }, (_, i) => new Date(2001, 6, 1 + i).toLocaleDateString(LOC, { weekday: "narrow" }));      // le 1er juillet 2001 est un dimanche
 const datesDeLAnnee = annee => {
   const out = new Map();
   ETAT.calendrier.slice().sort((a, b) => a.texte.localeCompare(b.texte)).forEach(x => { const j = jour(x.jour); if (j.startsWith(`${annee}-`)) out.set(j, out.has(j) ? `${out.get(j)} / ${x.texte}` : x.texte); });
   return out;
 };
 $("#btnCalExport").addEventListener("click", () => {
-  if (!ETAT.calendrier.length) return informer("Rien à exporter", "Le calendrier est vide pour l'instant.");
-  $("#expMois").textContent = `${MOIS[calVue.mois]} ${calVue.annee}, sur une page`;
-  $("#expAnnee").textContent = `${calVue.annee}, un semestre par page`;
-  $("#expExcel").textContent = `${calVue.annee}, en couleurs, à modifier ou à réimporter`;
+  if (!ETAT.calendrier.length) return informer(T("Rien à exporter"), T("Le calendrier est vide pour l'instant."));
+  $("#expMois").textContent = T`${MOIS[calVue.mois]} ${calVue.annee}, sur une page`;
+  $("#expAnnee").textContent = T`${calVue.annee}, un semestre par page`;
+  $("#expExcel").textContent = T`${calVue.annee}, en couleurs, à modifier ou à réimporter`;
   ouvrirModal("mExport", "#mExport .choix button");
 });
 
 /* ---------- PDF : une mise en page dédiée, que le navigateur enregistre ou imprime ---------- */
 function pageImprimee(sousTitre, ...contenu) {
   return h("section", { class: "imp-page" },
-    h("header", null, h("div", null, h("b", null, "Calendrier de Fabrice MBOCK"), h("span", null, sousTitre)), h("small", null, "TEAMS MBOCK")),
+    h("header", null, h("div", null, h("b", null, T("Calendrier de Fabrice MBOCK")), h("span", null, sousTitre)), h("small", null, "TEAMS MBOCK")),
     contenu,
-    h("footer", null, h("ul", { class: "cal-legende" }, TYPES.map(([cle, nom]) => h("li", { class: `t-${cle}` }, nom))), h("small", null, `Édité le ${fmtDate(aujourdhui())}`)));
+    h("footer", null, h("ul", { class: "cal-legende" }, TYPES.map(([cle, nom]) => h("li", { class: `t-${cle}` }, nom))), h("small", null, T`Édité le ${fmtDate(aujourdhui())}`)));
 }
 function pagesAnnee(annee) {
   const dates = datesDeLAnnee(annee);
-  return [0, 6].map(debut => pageImprimee(`${MOIS[debut]} à ${MOIS[debut + 5].toLowerCase()} ${annee}`, h("div", { class: "imp-annee" }, MOIS.slice(debut, debut + 6).map((nom, i) => {
+  return [0, 6].map(debut => pageImprimee(`${MOIS[debut]} – ${enMinuscule(MOIS[debut + 5])} ${annee}`, h("div", { class: "imp-annee" }, MOIS.slice(debut, debut + 6).map((nom, i) => {
     const m = debut + i;
     return h("div", null, h("h3", null, nom), Array.from({ length: joursDuMois(annee, m) }, (_, k) => {
       const t = dates.get(isoDate(annee, m, k + 1)), s = new Date(annee, m, k + 1).getDay();
@@ -285,7 +286,7 @@ function pageMois() {
   grille.removeAttribute("id");
   return [pageImprimee(`${MOIS[calVue.mois]} ${calVue.annee}`, grille)];
 }
-function imprimerCalendrier(pages, nom) {
+function imprimer(pages, nom) {
   const titre = document.title, theme = document.documentElement.dataset.theme, zone = $("#impression");
   zone.replaceChildren(...pages);
   document.body.classList.add("imprime");
@@ -323,7 +324,7 @@ function classeurAnnee(annee) {
   /* Styles : 0 rien, 1 titre, 2 mois, 3 jour, 4 jour de week-end, 5 texte vide, 6 vide de week-end, puis un par type, puis la légende */
   const fonds = ["0D3038", "E9F0F0", "F9D5C1", "EBCDE3", "BFEDE4", "C8DFF7", "DDE2E3"], iType = t => TYPES.findIndex(x => x[0] === typeDe(t)[0]);
   const txt = (r, s, t) => `<c r="${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${propre(t)}</t></is></c>`, vide = (r, s) => `<c r="${r}" s="${s}"/>`;
-  const rangs = [`<row r="1" ht="30" customHeight="1">${txt("B1", 1, `Calendrier ${annee} de Fabrice MBOCK`)}</row>`,
+  const rangs = [`<row r="1" ht="30" customHeight="1">${txt("B1", 1, T`Calendrier ${annee} de Fabrice MBOCK`)}</row>`,
     `<row r="2" ht="21" customHeight="1">${MOIS.map((nom, m) => txt(colonne(2 + 3 * m) + 2, 2, nom) + vide(colonne(3 + 3 * m) + 2, 2) + vide(colonne(4 + 3 * m) + 2, 2)).join("")}</row>`];
   for (let j = 1; j <= 31; j++) {
     const l = j + 2;
@@ -350,12 +351,12 @@ function classeurAnnee(annee) {
 $("#mExport").addEventListener("click", e => {
   const b = e.target.closest("[data-export]");
   if (!b) return;
-  const { annee, mois } = calVue, quoi = b.dataset.export, nom = `Calendrier Fabrice MBOCK ${annee}`;
-  if (quoi !== "mois" && !datesDeLAnnee(annee).size) return informer("Rien à exporter", `Aucune date n'est enregistrée pour ${annee}.`);
+  const { annee, mois } = calVue, quoi = b.dataset.export, nom = T`Calendrier Fabrice MBOCK ${annee}`;
+  if (quoi !== "mois" && !datesDeLAnnee(annee).size) return informer(T("Rien à exporter"), T`Aucune date n'est enregistrée pour ${annee}.`);
   fermerTout();
-  if (quoi === "excel") { telechargerCal(`${nom}.xlsx`, classeurAnnee(annee)); toast("Fichier Excel téléchargé."); }
-  else if (quoi === "annee") imprimerCalendrier(pagesAnnee(annee), nom);
-  else imprimerCalendrier(pageMois(), `${nom}-${String(mois + 1).padStart(2, "0")}`);
+  if (quoi === "excel") { telechargerCal(`${nom}.xlsx`, classeurAnnee(annee)); toast(T("Fichier Excel téléchargé.")); }
+  else if (quoi === "annee") imprimer(pagesAnnee(annee), nom);
+  else imprimer(pageMois(), `${nom}-${String(mois + 1).padStart(2, "0")}`);
 });
 function telechargerCal(nom, blob) {
   const url = URL.createObjectURL(blob), a = h("a", { href: url, download: nom });

@@ -13,7 +13,7 @@ let livekitPret = null;
 const chargerLivekit = () => livekitPret ||= new Promise((ok, non) => {
   const n = h("script", { src: LIVEKIT.url, integrity: LIVEKIT.integrity, crossorigin: "anonymous" });
   n.onload = ok;
-  n.onerror = () => { n.remove(); livekitPret = null; non(new Error("Le module vidéo n'a pas pu être chargé. Vérifiez votre connexion Internet.")); };
+  n.onerror = () => { n.remove(); livekitPret = null; non(new Error(T("Le module vidéo n'a pas pu être chargé. Vérifiez votre connexion Internet."))); };
   document.head.append(n);
 });
 
@@ -33,7 +33,7 @@ function etapeVisio(etape) {         // "accueil" | "connexion" | "salle"
   $("#visioEntree").hidden = etape === "salle";
   $("#visioGrille").hidden = $("#visioBarre").hidden = etape !== "salle";
   $$("#visioEntree [data-entree]").forEach(b => { b.disabled = etape === "connexion"; });
-  $("#visioEtat").textContent = etape === "connexion" ? "Connexion…" : "";
+  $("#visioEtat").textContent = etape === "connexion" ? T("Connexion…") : "";
 }
 function fermerVisio(message) {
   if (!appel) return;
@@ -48,21 +48,21 @@ function fermerVisio(message) {
   $("#visio").hidden = true;
   majFond();
   if (a.retour?.isConnected) a.retour.focus({ preventScroll: true });
-  if (message) informer("Réunion quittée", message);
+  if (message) informer(T("Réunion quittée"), message);
 }
 
 /* ---------- Connexion ---------- */
-const erreurMateriel = (e, quoi) => /NotAllowed|Permission/i.test(e?.name) ? `${quoi} : accès refusé. Autorisez-le dans votre navigateur (icône à gauche de l'adresse du site).`
-  : /NotFound|Overconstrained/i.test(e?.name) ? `${quoi} : aucun appareil trouvé.`
-  : /NotReadable|Abort/i.test(e?.name) ? `${quoi} : déjà utilisé par une autre application.` : `${quoi} : activation impossible.`;
+const erreurMateriel = (e, quoi) => /NotAllowed|Permission/i.test(e?.name) ? T`${quoi} : accès refusé. Autorisez-le dans votre navigateur (icône à gauche de l'adresse du site).`
+  : /NotFound|Overconstrained/i.test(e?.name) ? T`${quoi} : aucun appareil trouvé.`
+  : /NotReadable|Abort/i.test(e?.name) ? T`${quoi} : déjà utilisé par une autre application.` : T`${quoi} : activation impossible.`;
 
 /* Un refus vient des réglages (visio.sql), pas du réseau de la personne. */
 function erreurSalle(e) {
   const code = [e.reasonName, e.status].filter(Boolean).join(" ");
   console.warn("LiveKit :", code, e.message);
   return e.reasonName === "NotAllowed" || e.status === 401 || e.status === 403
-    ? `Le serveur vidéo refuse l'accès : l'adresse, la clé et le secret enregistrés avec visio.sql ne vont pas ensemble. Prévenez ${CONFIG.superAdmin}. (Réponse de LiveKit : ${e.message})`
-    : `La salle est injoignable${code ? ` (${code})` : ""}. Vérifiez votre connexion Internet, puis réessayez.`;
+    ? T`Le serveur vidéo refuse l'accès : l'adresse, la clé et le secret enregistrés avec visio.sql ne vont pas ensemble. Prévenez ${CONFIG.superAdmin}. (Réponse de LiveKit : ${e.message})`
+    : T`La salle est injoignable${code ? ` (${code})` : ""}. Vérifiez votre connexion Internet, puis réessayez.`;
 }
 
 async function entrerVisio(micro, camera) {
@@ -71,7 +71,7 @@ async function entrerVisio(micro, camera) {
   etapeVisio("connexion");
   let room;
   try {
-    const [acces] = await Promise.all([avecDelai(sb.rpc("rejoindre_visio", { reunion: a.reunion.id }), "Ouverture de la réunion"), chargerLivekit()]);
+    const [acces] = await Promise.all([avecDelai(sb.rpc("rejoindre_visio", { reunion: a.reunion.id }), T("Ouverture de la réunion")), chargerLivekit()]);
     if (acces.error) throw acces.error;
     if (appel !== a) return;                                     // fermée pendant la connexion
     const { Room, VideoPresets } = LivekitClient;
@@ -112,12 +112,12 @@ function ecouterSalle(a, room) {
     const ids = new Set(gens.map(p => p.identity));
     a.tuiles.forEach((n, cle) => n.classList.toggle("parle", ids.has(cle)));
   }));
-  room.on(E.Reconnecting, si(() => { $("#visioEtat").textContent = "Reconnexion…"; }));
+  room.on(E.Reconnecting, si(() => { $("#visioEtat").textContent = T("Reconnexion…"); }));
   room.on(E.Reconnected, si(majVisio));
   room.on(E.AudioPlaybackStatusChanged, si(() => { $("#visioSon").hidden = room.canPlaybackAudio; }));
   room.on(E.Disconnected, si(raison => {
     if ($("#visioBarre").hidden) return;                         // échec de connexion : déjà traité
-    fermerVisio(raison === D.DUPLICATE_IDENTITY ? "Vous avez rejoint cette réunion depuis un autre appareil ou un autre onglet." : "La connexion a été coupée. Vous pouvez rejoindre de nouveau la réunion.");
+    fermerVisio(raison === D.DUPLICATE_IDENTITY ? T("Vous avez rejoint cette réunion depuis un autre appareil ou un autre onglet.") : T("La connexion a été coupée. Vous pouvez rejoindre de nouveau la réunion."));
   }));
 }
 
@@ -142,7 +142,7 @@ function majVisio() {
       a.tuiles.set(cle, n);
     }
     if (grille.children[i] !== n) grille.insertBefore(n, grille.children[i] || null);
-    const nom = p.name || "Membre", local = p === moiP, zone = n.firstChild;
+    const nom = p.name || T("Membre"), local = p === moiP, zone = n.firstChild;
     if (n._piste !== piste || !zone.firstChild) {
       lacher(n);
       n._piste = piste;
@@ -150,7 +150,7 @@ function majVisio() {
       else zone.replaceChildren(avatar(nom, p.identity, "xl"));
     }
     const muet = !ecran && !p.isMicrophoneEnabled;
-    n.lastChild.replaceChildren(...[muet && ico("micro-off"), h("span", null, ecran ? `Écran de ${nom}` : local ? `${nom} (vous)` : nom), muet && h("span", { class: "invisible" }, ", micro coupé")].filter(Boolean));
+    n.lastChild.replaceChildren(...[muet && ico("micro-off"), h("span", null, ecran ? T`Écran de ${nom}` : local ? T`${nom} (vous)` : nom), muet && h("span", { class: "invisible" }, T(", micro coupé"))].filter(Boolean));
   });
   const nb = gens.length;
   grille.style.setProperty("--col", Math.ceil(Math.sqrt(nb)));
@@ -158,13 +158,13 @@ function majVisio() {
   grille.classList.toggle("partage", vues.some(v => v[3]));
   $("#visioEtat").textContent = pluriel(nb, "participant");
 
-  etatBouton("#visioMicro", moiP.isMicrophoneEnabled, "micro", "Micro", "Couper le micro", "Activer le micro");
-  etatBouton("#visioCamera", moiP.isCameraEnabled, "reunions", "Caméra", "Couper la caméra", "Activer la caméra");
+  etatBouton("#visioMicro", moiP.isMicrophoneEnabled, "micro", T("Micro"), T("Couper le micro"), T("Activer le micro"));
+  etatBouton("#visioCamera", moiP.isCameraEnabled, "reunions", T("Caméra"), T("Couper la caméra"), T("Activer la caméra"));
   $("#visioEcran").classList.toggle("actif", moiP.isScreenShareEnabled);
-  $("#visioEcran").setAttribute("aria-label", moiP.isScreenShareEnabled ? "Arrêter le partage d'écran" : "Partager mon écran");
+  $("#visioEcran").setAttribute("aria-label", moiP.isScreenShareEnabled ? T("Arrêter le partage d'écran") : T("Partager mon écran"));
 
   if (nb > 1) { clearTimeout(a.seul); a.seul = null; }
-  else a.seul ||= setTimeout(() => { if (appel === a) fermerVisio(`Vous étiez seul dans la réunion depuis ${SEUL_MAX} minutes.`); }, SEUL_MAX * 60000);
+  else a.seul ||= setTimeout(() => { if (appel === a) fermerVisio(T`Vous étiez seul dans la réunion depuis ${SEUL_MAX} minutes.`); }, SEUL_MAX * 60000);
 }
 function etatBouton(id, actif, icone, texte, couper, activerTexte) {
   const b = $(id);
@@ -182,7 +182,7 @@ async function activer(source, oui) {
   try { await room.localParticipant[source === "ScreenShare" ? "setScreenShareEnabled" : `set${source}Enabled`](oui); }
   catch (e) {
     /* Fermer la fenêtre de choix d'écran n'est pas une erreur. */
-    if (appel?.room === room && source !== "ScreenShare") toast(erreurMateriel(e, source === "Microphone" ? "Micro" : "Caméra"));
+    if (appel?.room === room && source !== "ScreenShare") toast(erreurMateriel(e, source === "Microphone" ? T("Micro") : T("Caméra")));
   }
   b.disabled = false;
   majVisio();

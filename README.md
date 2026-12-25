@@ -12,6 +12,10 @@ Installation et mise à jour : **[INSTALLATION.md](INSTALLATION.md)**.
 | `villes.js` | Complément de villes, chargé à l'inscription. Données GeoNames, licence CC BY 4.0. |
 | `js/noyau.js` | Outils, chargement des données, fenêtres, navigation. |
 | `js/pages.js` | Les sept pages (l'accueil est un tableau de bord) et la fiche d'une personne. |
+| `js/rapports.js` | Les rapports PDF, par page ou général, pour les administrateurs, sans nom de personne. |
+| `js/archives.js` | La page Archives : le bilan et le détail de chaque année, calculés d'après les dates. |
+| `js/langue.js` | La langue du site, choisie par chacun et gardée dans son compte. Le français est écrit dans le code. |
+| `js/langues/` | Les traductions : `en.js`, `de.js`, `es.js`, `pt.js`. Une ligne par texte, « français » : « traduction ». |
 | `js/visio.js` | La salle de visio : image, son, partage d'écran (serveur LiveKit). |
 | `js/compte.js` | Connexion, comptes, export, restauration, temps réel. |
 | `monde.js` | Carte et villes du monde (Natural Earth, domaine public). |
@@ -28,20 +32,22 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 | | Non validé | Membre | Admin | Principal |
 |---|:-:|:-:|:-:|:-:|
 | Voir les totaux, les actions, les retraites, les réunions, les jeûnes, les sujets de prière de l'équipe | | ✓ | ✓ | ✓ |
-| Voir et modifier une fiche, ses commentaires, ses villes et ses sujets de prière | | la sienne et celles qu'il a enregistrées | ✓ | ✓ |
-| Ajouter une fiche, un sujet de prière | | ✓ | ✓ | ✓ |
+| Voir et modifier une fiche, ses commentaires et ses villes | | la sienne et celles qu'il a enregistrées | ✓ | ✓ |
+| Ajouter une fiche | | ✓ | ✓ | ✓ |
 | Marquer un sujet « exaucé » | | l'auteur du sujet | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
 | Créer une assemblée de maison, choisir la sienne | | ✓ | ✓ | ✓ |
 | Participer à un jeûne et ajouter ses comptes rendus | | ✓ | ✓ | ✓ |
 | Définir, modifier ou supprimer un jeûne et son objectif | | | ✓ | ✓ |
 | Planifier une réunion visio, rejoindre celles de l'équipe | | ✓ | ✓ | ✓ |
-| Modifier ou supprimer une action évangélique, une retraite, une réunion, une assemblée | | les siennes | ✓ | ✓ |
+| Ajouter, modifier ou supprimer une action évangélique, une retraite et ses photos | | | ✓ | ✓ |
+| Modifier ou supprimer une réunion, une assemblée | | les siennes | ✓ | ✓ |
 | Supprimer une fiche, exporter, restaurer | | | ✓ | ✓ |
-| Fixer l'objectif d'importunité d'un sujet, en nombre de fois | | l'auteur du sujet | ✓ | ✓ |
+| Confier un sujet de prière, fixer son objectif, le marquer exaucé | | | ✓ | ✓ |
 | Indiquer son importunité (nombre de fois prié et temps passé) sur un sujet | | ✓ | ✓ | ✓ |
 | Ajouter des dates au calendrier de Fabrice, importer un fichier Excel | | | ✓ | ✓ |
-| Saisir les heures (durée × participants) et les objectifs de prière | | | ✓ | ✓ |
+| Noter ses propres heures de prière | | ✓ | ✓ | ✓ |
+| Saisir les heures d'un groupe (durée × participants) et les objectifs de prière | | | ✓ | ✓ |
 | Valider ou fermer un compte, donner un mot de passe | | | ✓ | ✓ |
 | Nommer les administrateurs (4 au plus), supprimer un compte actif | | | | ✓ |
 

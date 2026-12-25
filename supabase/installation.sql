@@ -320,7 +320,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 23 $$;
+returns integer language sql stable set search_path = '' as $$ select 25 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -917,9 +917,18 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','assemblees','sorties','retraites','reunions','jeune_inscrits'] loop
+  foreach t in array array['membres','assemblees','reunions','jeune_inscrits'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
+  end loop;
+  -- Actions évangéliques et retraites : les administrateurs seulement.
+  foreach t in array array['sorties','retraites'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
+    execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_admin()))', t || '_ajout', t);
+    execute format('drop policy if exists %I on public.%I', t || '_maj', t);
+    execute format('create policy %I on public.%I for update to authenticated using ((select public.est_admin())) with check ((select public.est_admin()))', t || '_maj', t);
+    execute format('drop policy if exists %I on public.%I', t || '_suppr', t);
+    execute format('create policy %I on public.%I for delete to authenticated using ((select public.est_admin()))', t || '_suppr', t);
   end loop;
 end;
 $$;
@@ -933,7 +942,7 @@ create policy passages_ajout on public.passages for insert to authenticated
   with check ((select public.est_valide()) and exists (select 1 from public.membres m where m.id = membre_id));
 drop policy if exists prieres_ajout on public.prieres;
 create policy prieres_ajout on public.prieres for insert to authenticated
-  with check ((select public.est_valide()) and (membre_id is null or exists (select 1 from public.membres m where m.id = membre_id)));
+  with check ((select public.est_admin()));
 drop policy if exists importunites_ajout on public.importunites;
 create policy importunites_ajout on public.importunites for insert to authenticated
   with check ((select public.est_valide()) and exists (select 1 from public.prieres p where p.id = priere_id));
@@ -943,19 +952,12 @@ drop policy if exists membres_maj on public.membres;
 create policy membres_maj on public.membres for update to authenticated
   using ((select public.est_valide()) and ((select public.est_admin()) or compte_id = (select auth.uid()) or ajoute_par_id = (select auth.uid())))
   with check ((select public.est_valide()) and ((select public.est_admin()) or compte_id = (select auth.uid()) or ajoute_par_id = (select auth.uid())));
--- Sujets de prière : leur auteur ou un administrateur.
+-- Sujets de prière et leur objectif : les administrateurs. Chacun peut encore effacer un sujet qu'il a confié.
 drop policy if exists prieres_maj on public.prieres;
 create policy prieres_maj on public.prieres for update to authenticated
-  using ((select public.est_valide()) and (auteur_id = (select auth.uid()) or (select public.est_admin())))
-  with check ((select public.est_valide()) and (membre_id is null or exists (select 1 from public.membres m where m.id = membre_id)));
+  using ((select public.est_admin())) with check ((select public.est_admin()));
 
--- Sorties, retraites et réunions : corrigées par leur auteur ou un administrateur.
-drop policy if exists sorties_maj on public.sorties;
-create policy sorties_maj on public.sorties for update to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
-drop policy if exists retraites_maj on public.retraites;
-create policy retraites_maj on public.retraites for update to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
+-- Réunions : corrigées par leur auteur ou un administrateur.
 drop policy if exists reunions_maj on public.reunions;
 create policy reunions_maj on public.reunions for update to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
@@ -979,12 +981,6 @@ create policy commentaires_suppr on public.commentaires for delete to authentica
 drop policy if exists prieres_suppr on public.prieres;
 create policy prieres_suppr on public.prieres for delete to authenticated
   using ((select public.est_valide()) and (auteur_id = auth.uid() or (select public.est_admin())));
-drop policy if exists sorties_suppr on public.sorties;
-create policy sorties_suppr on public.sorties for delete to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
-drop policy if exists retraites_suppr on public.retraites;
-create policy retraites_suppr on public.retraites for delete to authenticated
-  using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
 drop policy if exists reunions_suppr on public.reunions;
 create policy reunions_suppr on public.reunions for delete to authenticated
   using ((select public.est_valide()) and (ajoute_par_id = auth.uid() or (select public.est_admin())));
@@ -1008,13 +1004,20 @@ drop policy if exists importunites_suppr on public.importunites;
 create policy importunites_suppr on public.importunites for delete to authenticated
   using ((select public.est_valide()) and (auteur_id = auth.uid() or (select public.est_admin())));
 
--- Objectifs, heures de prière et paramètres : écriture réservée aux administrateurs.
+-- Objectifs et paramètres : écriture réservée aux administrateurs. Heures de prière :
+-- chaque membre ajoute et supprime les siennes ; celles d'un groupe, les administrateurs.
 drop policy if exists objectifs_admin on public.objectifs;
 create policy objectifs_admin on public.objectifs for all to authenticated
   using ((select public.est_admin())) with check ((select public.est_admin()));
 drop policy if exists heures_admin on public.priere_heures;
 create policy heures_admin on public.priere_heures for all to authenticated
   using ((select public.est_admin())) with check ((select public.est_admin()));
+drop policy if exists heures_soi_ajout on public.priere_heures;
+create policy heures_soi_ajout on public.priere_heures for insert to authenticated
+  with check ((select public.est_valide()) and auteur_id = auth.uid() and participants = 1 and heures <= 24);
+drop policy if exists heures_soi_suppr on public.priere_heures;
+create policy heures_soi_suppr on public.priere_heures for delete to authenticated
+  using ((select public.est_valide()) and auteur_id = auth.uid());
 drop policy if exists calendrier_admin on public.calendrier;
 create policy calendrier_admin on public.calendrier for all to authenticated
   using ((select public.est_admin())) with check ((select public.est_admin()));
@@ -1072,10 +1075,10 @@ create policy retraites_photos_read on storage.objects
   for select to authenticated using (bucket_id = 'retraites' and (select public.est_valide()));
 drop policy if exists retraites_photos_upload on storage.objects;
 create policy retraites_photos_upload on storage.objects
-  for insert to authenticated with check (bucket_id = 'retraites' and (select public.est_valide()));
+  for insert to authenticated with check (bucket_id = 'retraites' and (select public.est_admin()));
 drop policy if exists retraites_photos_delete on storage.objects;
 create policy retraites_photos_delete on storage.objects
-  for delete to authenticated using (bucket_id = 'retraites' and (select public.est_valide()));
+  for delete to authenticated using (bucket_id = 'retraites' and (select public.est_admin()));
 
 -- Photos de profil : espace privé, lisible par les seuls comptes validés.
 -- Chacun dépose dans son dossier ; un administrateur peut aussi y effacer.
