@@ -19,7 +19,7 @@ const CONFIG = {
   sessionMax: 30,                     // jours avant de redemander le mot de passe
   conservation: 24                    // mois sans activité avant de signaler une fiche
 };
-const VERSION_BASE = 22;               // doit correspondre à version_base() dans installation.sql
+const VERSION_BASE = 23;               // doit correspondre à version_base() dans installation.sql
 
 const STATUTS = [
   { nom: "Dirigeant d'assemblée", couleur: "var(--st-dirigeant)" },
@@ -171,6 +171,7 @@ let liaison = "wait";
 let baseAJour = true;
 const tablesAbsentes = new Set();  // base pas encore mise à jour : le reste du site fonctionne quand même
 let comptes = [];               // liste_comptes(), administrateurs seulement
+let equipe = null;              // chiffres_equipe(), pour ceux qui ne voient pas toutes les fiches
 const filtres = { q: "", pays: "", ville: "", statut: "" };
 
 const suisAdmin = () => !!moi && (moi.role === "admin" || moi.role === "super");
@@ -194,11 +195,23 @@ function compter(liste, cle) {
   return o;
 }
 
+/* Totaux de toute l'équipe. Un administrateur a toutes les fiches ; les autres ne voient
+   que les leurs, et reçoivent de la base des totaux sans aucun nom. */
+const enMap = (o, num) => new Map(Object.entries(o || {}).map(([k, n]) => [num ? Number(k) : k, n]));
+function chiffres() {
+  if (!suisAdmin() && equipe) return { total: equipe.total, partis: equipe.partis, sans: equipe.sans, statuts: enMap(equipe.statuts), villes: enMap(equipe.villes),
+    assemblees: enMap(equipe.assemblees), arrivees: enMap(equipe.arrivees, true), departs: enMap(equipe.departs, true) };
+  const la = actifs(), partis = ETAT.membres.filter(estParti);
+  return { total: la.length, partis: partis.length, sans: la.filter(m => !assemblee(m.assemblee_id)).length, statuts: compter(la, "statut"), villes: compter(la, "ville"),
+    assemblees: compter(la.filter(m => m.assemblee_id), "assemblee_id"), arrivees: compter(ETAT.membres, anneeArrivee),
+    departs: compter(partis, m => Math.max(anneeArrivee(m) || 0, Number(jour(m.parti_le).slice(0, 4)))) };
+}
+
 /* Villes de référence + villes apparues dans les fiches, triées par effectif.
    « fiches » ne compte pas les personnes qui ont quitté l'équipe. */
 function villes() {
-  const nb = compter(actifs(), "ville"), connues = new Set(ETAT.villes.map(v => v.nom));
-  return [...ETAT.villes, ...[...new Set([...ETAT.membres, ...ETAT.passages, ...ETAT.assemblees].map(x => x.ville))].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
+  const nb = chiffres().villes, connues = new Set(ETAT.villes.map(v => v.nom));
+  return [...ETAT.villes, ...[...new Set([...nb.keys(), ...[...ETAT.membres, ...ETAT.passages, ...ETAT.assemblees].map(x => x.ville)])].filter(v => !connues.has(v)).map(nom => ({ nom, pays: "France", effectif: 0 }))]
     .map(v => ({ ...v, pays: v.pays || "France", fiches: nb.get(v.nom) || 0 }))
     .sort((a, b) => b.fiches - a.fiches || (b.effectif || 0) - (a.effectif || 0) || alpha(a.nom, b.nom));
 }
@@ -218,8 +231,13 @@ async function charger(table) {
   ETAT[table] = lignes;
 }
 async function chargerTout() {
-  await Promise.all([...TABLES.map(charger), chargerComptes()]);
+  await Promise.all([...TABLES.map(charger), chargerComptes(), chargerEquipe()]);
   majMoi();
+}
+async function chargerEquipe() {
+  if (suisAdmin()) { equipe = null; return; }
+  const { data, error } = await sb.rpc("chiffres_equipe");
+  if (!error) equipe = data;
 }
 async function chargerComptes() {
   if (!suisAdmin()) { comptes = []; return; }
@@ -232,7 +250,7 @@ function majMoi() {
 }
 /* Recharge des tables après une action, sans attendre le temps réel. */
 async function rafraichir(...tables) {
-  await Promise.all(tables.map(t => charger(t).catch(e => console.warn(t, e))));
+  await Promise.all([...tables.map(t => charger(t).catch(e => console.warn(t, e))), tables.some(t => t === "membres" || t === "assemblees") ? chargerEquipe() : null]);
   majMoi();
   toutAfficher();
 }

@@ -66,7 +66,7 @@ begin
   insert into public.priere_heures (heures, auteur) values (1, 'x');
   insert into public.parametres (cle, valeur) values ('test', 'x');
 
-  -- Visiteur : rien. Compte en attente : rien. Membre validé : tout en lecture.
+  -- Visiteur : rien. Compte en attente : rien. Membre validé : lecture, avec ici ses propres saisies.
   foreach t in array array['profils','villes','membres','commentaires','prieres','sorties','retraites','reunions','objectifs','priere_heures','parametres','passages','temps_jeune','jeune_inscrits','assemblees','importunites','calendrier'] loop
     perform pg_temp.essai('visiteur lit ' || t, null, format('select 1 from public.%I', t), 'refus');
     if t <> 'profils' then perform pg_temp.essai('compte en attente lit ' || t, att, format('select 1 from public.%I', t), 'rien'); end if;
@@ -83,14 +83,43 @@ begin
   perform pg_temp.essai('fiche sans accord, prénom et ville', ali, 'insert into public.membres (prenom, nom, ville, ajoute_par) values (''TestA'', '''', ''Lyon'', ''x'')', 'ok');
   perform pg_temp.essai('fiche avec accord', ali, 'insert into public.membres (prenom, nom, ville, tel, consentement, ajoute_par) values (''TestB'', ''B'', ''Lyon'', ''06'', true, ''x'')', 'ok');
   if not exists (select 1 from public.membres where prenom = 'TestB' and consentement_par = 'Alice Test' and consentement_le = current_date) then raise exception 'ÉCHEC : accord non daté ou non signé'; end if;
-  perform pg_temp.essai('retrait de l''accord', bob, 'update public.membres set consentement = false where prenom = ''TestB''', 'ok');
+  perform pg_temp.essai('retrait de l''accord', ali, 'update public.membres set consentement = false where prenom = ''TestB''', 'ok');
   if exists (select 1 from public.membres where prenom = 'TestB' and (tel <> '' or nom <> '')) then raise exception 'ÉCHEC : coordonnées conservées après retrait de l''accord'; end if;
-  perform pg_temp.essai('ancienne fiche : changer le statut', bob, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'ok');
+  perform pg_temp.essai('ancienne fiche : changer le statut', ali, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'ok');
+
+  -- Données personnelles : personne ne voit ni ne modifie la fiche d'un autre.
+  insert into public.prieres (membre_id, texte, auteur, auteur_id) values (fiche, 'Sujet personnel', 'Alice Test', ali);
+  perform pg_temp.essai('lire la fiche enregistrée par un autre', bob, format('select 1 from public.membres where id = %L', fiche), 'rien');
+  perform pg_temp.essai('modifier la fiche d''un autre', bob, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'rien');
+  perform pg_temp.essai('lire les commentaires d''une autre fiche', bob, format('select 1 from public.commentaires where membre_id = %L', fiche), 'rien');
+  perform pg_temp.essai('lire les villes d''une autre fiche', bob, format('select 1 from public.passages where membre_id = %L', fiche), 'rien');
+  perform pg_temp.essai('lire un sujet personnel', bob, 'select 1 from public.prieres where texte = ''Sujet personnel''', 'rien');
+  perform pg_temp.essai('lire un sujet d''équipe', bob, 'select 1 from public.prieres where texte = ''Sujet importunité''', 'ok');
+  perform pg_temp.essai('commenter une autre fiche', bob, format('insert into public.commentaires (membre_id, texte, auteur) values (%L, ''x'', ''x'')', fiche), 'refus');
+  perform pg_temp.essai('passage sur une autre fiche', bob, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par) values (%L, ''Dijon'', ''2023-01-01'', ''x'')', fiche), 'refus');
+  perform pg_temp.essai('sujet sur une autre fiche', bob, format('insert into public.prieres (membre_id, texte, auteur) values (%L, ''x'', ''x'')', fiche), 'refus');
+  perform pg_temp.essai('importunité sur un sujet caché', bob, format('insert into public.importunites (priere_id, nombre, auteur) values (%L, 5, ''x'')', (select id from public.prieres where texte = 'Sujet personnel')), 'refus');
+  perform pg_temp.essai('modifier le sujet d''un autre', bob, 'update public.prieres set exauce = true where texte = ''Sujet importunité''', 'rien');
+  perform pg_temp.essai('admin lit toutes les fiches', adm, format('select 1 from public.membres where id = %L', fiche), 'ok');
+  perform pg_temp.essai('admin modifie une fiche', adm, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'ok');
+  perform pg_temp.essai('admin modifie un sujet', adm, 'update public.prieres set exauce = false where texte = ''Sujet importunité''', 'ok');
+  perform pg_temp.essai('membre relie la fiche d''un autre à son compte', bob, format('update public.membres set compte_id = %L where id = %L', bob, fiche), 'rien');
+  perform pg_temp.essai('relier une fiche enregistrée à son compte', ali, format('update public.membres set compte_id = %L where id = %L', ali, fiche), 'ok');
+  if exists (select 1 from public.membres where id = fiche and compte_id is not null) then raise exception 'ÉCHEC : lien de compte falsifiable'; end if;
+  update public.membres set compte_id = bob where id = fiche;
+  perform pg_temp.essai('détacher le compte d''un autre', ali, format('update public.membres set compte_id = null where id = %L', fiche), 'ok');
+  if not exists (select 1 from public.membres where id = fiche and compte_id = bob) then raise exception 'ÉCHEC : compte détaché de sa fiche'; end if;
+  perform pg_temp.essai('lire sa propre fiche', bob, format('select 1 from public.membres where id = %L', fiche), 'ok');
+  perform pg_temp.essai('modifier sa propre fiche', bob, format('update public.membres set statut = ''Membre'' where id = %L', fiche), 'ok');
+  update public.membres set compte_id = null where id = fiche;
+  perform pg_temp.essai('membre lit les totaux', bob, 'select public.chiffres_equipe()', 'ok');
+  perform pg_temp.essai('compte en attente lit les totaux', att, 'select public.chiffres_equipe()', 'refus');
+  perform pg_temp.essai('visiteur lit les totaux', null, 'select public.chiffres_equipe()', 'refus');
 
   -- Auteur : impossible de signer pour un autre ou de s'approprier une saisie.
-  perform pg_temp.essai('commentaire', bob, format('insert into public.commentaires (membre_id, texte, auteur, auteur_id) values (%L, ''usurpation'', ''Alice Test'', %L)', fiche, ali), 'ok');
-  if exists (select 1 from public.commentaires where texte = 'usurpation' and (auteur <> 'Bob Test' or auteur_id <> bob)) then raise exception 'ÉCHEC : commentaire signé au nom d''un autre'; end if;
-  perform pg_temp.essai('s''approprier une fiche', bob, format('update public.membres set ajoute_par_id = %L, ajoute_par = ''Bob'' where id = %L', bob, fiche), 'ok');
+  perform pg_temp.essai('commentaire', ali, format('insert into public.commentaires (membre_id, texte, auteur, auteur_id) values (%L, ''usurpation'', ''Bob Test'', %L)', fiche, bob), 'ok');
+  if exists (select 1 from public.commentaires where texte = 'usurpation' and (auteur <> 'Alice Test' or auteur_id <> ali)) then raise exception 'ÉCHEC : commentaire signé au nom d''un autre'; end if;
+  perform pg_temp.essai('s''approprier une fiche', bob, format('update public.membres set ajoute_par_id = %L, ajoute_par = ''Bob'' where id = %L', bob, fiche), 'rien');
   if exists (select 1 from public.membres where id = fiche and ajoute_par_id <> ali) then raise exception 'ÉCHEC : fiche appropriée'; end if;
   perform pg_temp.essai('modifier la sortie d''un autre', bob, format('update public.sorties set ajoute_par_id = %L where id = %L', bob, sortie), 'rien');
   perform pg_temp.essai('supprimer la sortie d''un autre', bob, format('delete from public.sorties where id = %L', sortie), 'rien');
@@ -125,18 +154,18 @@ begin
 
   -- Parcours : un déménagement daté garde l'ancienne ville, une correction non.
   update public.membres set annee_integration = 2025 where id = fiche;
-  perform pg_temp.essai('corriger la ville', bob, format('update public.membres set ville = ''Nancy'' where id = %L', fiche), 'ok');
+  perform pg_temp.essai('corriger la ville', ali, format('update public.membres set ville = ''Nancy'' where id = %L', fiche), 'ok');
   if (select count(*) from public.passages where membre_id = fiche) <> 1 then raise exception 'ÉCHEC : une correction ne doit pas créer de passage'; end if;
-  perform pg_temp.essai('déménagement', bob, format('update public.membres set ville = ''Lyon'', ville_depuis = ''2026-06-15'' where id = %L', fiche), 'ok');
-  if not exists (select 1 from public.passages where membre_id = fiche and ville = 'Nancy' and annee_debut = 2025 and fin_le = '2026-06-15' and ajoute_par = 'Bob Test' and ajoute_par_id = bob) then raise exception 'ÉCHEC : passage non gardé'; end if;
-  perform pg_temp.essai('ajouter une ville précédente', bob, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par, ajoute_par_id) values (%L, ''Dijon'', ''2023-01-01'', ''Alice Test'', %L)', fiche, ali), 'ok');
-  if exists (select 1 from public.passages where ville = 'Dijon' and membre_id = fiche and ajoute_par_id <> bob) then raise exception 'ÉCHEC : passage signé au nom d''un autre'; end if;
+  perform pg_temp.essai('déménagement', ali, format('update public.membres set ville = ''Lyon'', ville_depuis = ''2026-06-15'' where id = %L', fiche), 'ok');
+  if not exists (select 1 from public.passages where membre_id = fiche and ville = 'Nancy' and annee_debut = 2025 and fin_le = '2026-06-15' and ajoute_par = 'Alice Test' and ajoute_par_id = ali) then raise exception 'ÉCHEC : passage non gardé'; end if;
+  perform pg_temp.essai('ajouter une ville précédente', ali, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par, ajoute_par_id) values (%L, ''Dijon'', ''2023-01-01'', ''Bob Test'', %L)', fiche, bob), 'ok');
+  if exists (select 1 from public.passages where ville = 'Dijon' and membre_id = fiche and ajoute_par_id <> ali) then raise exception 'ÉCHEC : passage signé au nom d''un autre'; end if;
   perform pg_temp.essai('compte en attente ajoute un passage', att, format('insert into public.passages (membre_id, ville, fin_le, ajoute_par) values (%L, ''Dijon'', ''2023-01-01'', ''x'')', fiche), 'refus');
   perform pg_temp.essai('supprimer le passage saisi par un autre', bob, 'delete from public.passages where ville = ''Nice''', 'rien');
-  perform pg_temp.essai('noter un départ', bob, format('update public.membres set parti_le = current_date where id = %L', fiche), 'ok');
-  perform pg_temp.essai('année de conversion sans accord', bob, format('update public.membres set annee_conversion = 2020 where id = %L', fiche), 'refus');
-  perform pg_temp.essai('date de conversion sans accord', bob, format('update public.membres set date_conversion = ''2020-05-01'' where id = %L', fiche), 'refus');
-  perform pg_temp.essai('ancien statut', bob, format('update public.membres set statut = ''Nouveau'' where id = %L', fiche), 'refus');
+  perform pg_temp.essai('noter un départ', ali, format('update public.membres set parti_le = current_date where id = %L', fiche), 'ok');
+  perform pg_temp.essai('année de conversion sans accord', ali, format('update public.membres set annee_conversion = 2020 where id = %L', fiche), 'refus');
+  perform pg_temp.essai('date de conversion sans accord', ali, format('update public.membres set date_conversion = ''2020-05-01'' where id = %L', fiche), 'refus');
+  perform pg_temp.essai('ancien statut', ali, format('update public.membres set statut = ''Nouveau'' where id = %L', fiche), 'refus');
 
   -- Assemblées de maison : chacun peut en créer une et choisir la sienne.
   perform pg_temp.essai('créer une assemblée', bob, format('insert into public.assemblees (nom, ville, ajoute_par, ajoute_par_id) values (''Maison Bob'', ''Lyon'', ''Alice Test'', %L)', ali), 'ok');
@@ -147,7 +176,7 @@ begin
   perform pg_temp.essai('nommer le dirigeant de son assemblée', bob, 'update public.assemblees set dirigeant = ''Jean Test'' where nom = ''Maison Bob''', 'ok');
   perform pg_temp.essai('nommer le dirigeant chez un autre', bob, format('update public.assemblees set dirigeant = ''pirate'' where id = %L', asm), 'rien');
   perform pg_temp.essai('supprimer l''assemblée d''un autre', bob, format('delete from public.assemblees where id = %L', asm), 'rien');
-  perform pg_temp.essai('choisir une assemblée, dirigeant', bob, format('update public.membres set assemblee_id = %L, statut = ''Dirigeant d''''assemblée'' where id = %L', asm, fiche), 'ok');
+  perform pg_temp.essai('choisir une assemblée, dirigeant', ali, format('update public.membres set assemblee_id = %L, statut = ''Dirigeant d''''assemblée'' where id = %L', asm, fiche), 'ok');
   perform pg_temp.essai('admin supprime une assemblée', adm, format('delete from public.assemblees where id = %L', asm), 'ok');
   if not exists (select 1 from public.membres where id = fiche and assemblee_id is null) then raise exception 'ÉCHEC : fiche perdue avec son assemblée'; end if;
 
@@ -256,7 +285,8 @@ begin
   perform pg_temp.essai('inscrit en attente lit les fiches', ins, 'select 1 from public.membres', 'rien');
   perform pg_temp.essai('appel direct de la création de fiche', bob, format('select public.creer_fiche_inscription(%L, ''x'', ''{}'')', bob), 'refus');
   update public.membres set compte_id = null where compte_id = bob;
-  perform pg_temp.essai('membre relie une fiche à son compte', bob, format('update public.membres set compte_id = %L where id = %L', bob, fiche), 'ok');
+  if public.est_admin() or (select role from public.profils where id = bob) <> 'admin' then raise exception 'ÉCHEC : Bob devrait être administrateur ici'; end if;
+  perform pg_temp.essai('administrateur relie une fiche à son compte', bob, format('update public.membres set compte_id = %L where id = %L', bob, fiche), 'ok');
   if exists (select 1 from public.membres where compte_id = bob) then raise exception 'ÉCHEC : lien de compte falsifiable'; end if;
   perform pg_temp.essai('admin refuse la demande', adm, format('select public.supprimer_compte(%L)', ins), 'ok');
   if exists (select 1 from public.membres where prenom = 'Inès' and nom = 'Marie Test') then raise exception 'ÉCHEC : la fiche d''une demande refusée doit disparaître'; end if;
@@ -294,7 +324,7 @@ begin
   if n <> 1 or (select count(*) from public.membres where compte_id = bob) <> 1 then raise exception 'ÉCHEC : fiche personnelle incorrecte'; end if;
   perform pg_temp.essai('sans téléphone', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
   perform pg_temp.essai('statut interdit', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"super","tel":"+33 6 99 88 77 66","accord":true}'')', 'refus');
-  perform pg_temp.essai('sans accord', bob, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","tel":"+33 6 99 88 77 66"}'')', 'refus');
+  perform pg_temp.essai('sans accord', ali, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","tel":"+33 6 99 88 77 66"}'')', 'refus');
   perform pg_temp.essai('compte en attente complète sa fiche', att, 'select public.completer_ma_fiche(''{"pays":"France","ville":"Lyon","statut":"Membre","accord":true}'')', 'refus');
   perform pg_temp.essai('visiteur complète une fiche', null, 'select public.completer_ma_fiche(''{}'')', 'refus');
   perform pg_temp.essai('appel direct de ville_declaree', bob, 'select public.ville_declaree(''{"pays":"X","ville":"Y"}'')', 'refus');

@@ -346,7 +346,7 @@ function appliquer(table, ev) {
     const i = liste.findIndex(x => x[k] === ev.new[k]);
     if (i >= 0) liste[i] = ev.new; else liste.push(ev.new);
   }
-  if (table === "profils") { majMoi(); if (moi && !moi.valide) location.reload(); }
+  if (table === "profils") { const avant = suisAdmin(); majMoi(); if (moi && (!moi.valide || suisAdmin() !== avant)) location.reload(); }   // les droits ont changé
 }
 function annoncer(table, n) {
   if (n.ajoute_par_id === moi.id || n.auteur_id === moi.id) return;
@@ -564,6 +564,7 @@ async function appliquerSession(session) {
 async function ouvrirSession(session) {
   if (!session?.user) {
     moi = null;
+    equipe = null;
     TABLES.forEach(t => { ETAT[t] = []; });             // rien ne reste en mémoire après la déconnexion
     comptes = [];
     oublierPhotosProfil();

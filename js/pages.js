@@ -55,19 +55,19 @@ $("#bilanPlus").addEventListener("click", e => {
   e.currentTarget.textContent = ouvert ? "Réduire" : "Voir tous les chiffres";
 });
 function afficherAccueil() {
-  const { sorties, prieres, retraites } = ETAT, membres = actifs(), st = compter(membres, "statut"), auj = aujourdhui();
+  const { sorties, prieres, retraites } = ETAT, ch = chiffres(), st = ch.statuts, auj = aujourdhui();
   const enCours = prieres.filter(p => !p.exauce);
   $("#heroDate").textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   $("#heroBonjour").textContent = `Bonjour ${(moi.nom || "").split(" ")[0]}`.trim();
   dessinerFrance($("#heroCarte"), villes().filter(v => v.pays === "France" && v.fiches));
 
   /* Bilan global : mêmes calculs que dans chaque onglet, tous temps confondus. */
-  const temps = tousLesTemps(), an = auj.slice(0, 4), jeunes = jeunesEffectues(), nbVilles = new Set(membres.map(m => m.ville)).size, nbPays = new Set(membres.map(m => paysDe(m.ville))).size;
+  const temps = tousLesTemps(), an = auj.slice(0, 4), jeunes = jeunesEffectues(), nbVilles = ch.villes.size, nbPays = new Set([...ch.villes.keys()].map(paysDe)).size;
   const heuresDe = debut => `${fmtTotalH(totalHeures(temps.filter(x => x.date.startsWith(debut))))} h`, jeuneActuel = jeunesEnCours()[0];
   const statuts = STATUTS.map(x => [{ "Jeune converti": "Jeunes convertis", "Rétrograde": "Rétrogrades", "Membre": "Membres" }[x.nom] || "Dirigeants d'assemblée", st.get(x.nom) || 0, x.couleur]);
   const typesJeune = [["Partiels", jeunes.p, "var(--j-partiel)"], ["Complets", jeunes.c, "var(--j-complet)"]];
   $("#bilan").replaceChildren(
-    blocBilan("effectifs", "Membres", membres.length, nbVilles ? `dans ${pluriel(nbVilles, "ville")}, ${pluriel(nbPays, "pays", "pays")}` : "aucune fiche", barreParts(statuts, "répartition par statut"), [
+    blocBilan("effectifs", "Membres", ch.total, nbVilles ? `dans ${pluriel(nbVilles, "ville")}, ${pluriel(nbPays, "pays", "pays")}` : "aucune fiche", barreParts(statuts, "répartition par statut"), [
       ...statuts, ["Assemblées de maison", ETAT.assemblees.length]]),
     blocBilan("evangelisation", ["Actions", h("span", { class: "nav-long" }, " évangéliques")], sorties.length, `dont ${nombre(sorties.filter(x => jour(x.date_sortie).startsWith(an)).length)} en ${an}`, barresMois(sorties.map(x => ({ date: jour(x.date_sortie), n: 1 })), v => pluriel(v, "action")), [
       ["Participants", somme(sorties, "participants")], ["Frères et sœurs", somme(sorties, "equipe")], ["Conversions", somme(sorties, "conversions")], ["Restaurations", somme(sorties, "restaurations")], ["Baptêmes", somme(sorties, "baptemes")]]),
@@ -107,9 +107,11 @@ let cartePays = "France";
 const villesOuvertes = new Map();      // ville → ouverte ou non, choisi par l'utilisateur
 
 function afficherEffectifs() {
-  const vs = villes(), presents = actifs(), partis = ETAT.membres.length - presents.length, parPays = compter(presents, m => paysDe(m.ville));
+  const vs = villes(), ch = chiffres(), partis = ch.partis, parPays = new Map();
+  ch.villes.forEach((n, v) => parPays.set(paysDe(v), (parPays.get(paysDe(v)) || 0) + n));
+  const mesVilles = compter(actifs(), "ville"), mesPays = compter(actifs(), m => paysDe(m.ville));       // fiches que je peux ouvrir
   const paysAsm = ETAT.assemblees.map(a => paysDe(a.ville)), pays = [...parPays.keys()].sort((a, b) => parPays.get(b) - parPays.get(a) || alpha(a, b));
-  const total = presents.length, fr = parPays.get("France") || 0, st = compter(presents, "statut");
+  const total = ch.total, fr = parPays.get("France") || 0, st = ch.statuts;
   const anciennes = new Set([...ETAT.passages, ...ETAT.membres.filter(estParti)].map(x => x.ville));       // villes à retrouver même vides
 
   kpis("#kpiEffectifs", [
@@ -120,11 +122,13 @@ function afficherEffectifs() {
   ]);
 
   options($("#cartePays"), [["Monde entier", ""], ...[...new Set(["France", ...pays, ...paysAsm, cartePays])].filter(Boolean).map(p => [p, p])], cartePays);
-  options($("#fPays"), [["Tous les pays", ""], ...pays.map(p => [`${p} (${parPays.get(p)})`, p])], filtres.pays);
-  options($("#fVille"), [["Toutes les villes", ""], ...vs.filter(v => (v.fiches || anciennes.has(v.nom)) && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${v.fiches})`, v.nom])], filtres.ville);
+  options($("#fPays"), [["Tous les pays", ""], ...pays.filter(p => mesPays.has(p)).map(p => [`${p} (${mesPays.get(p)})`, p])], filtres.pays);
+  options($("#fVille"), [["Toutes les villes", ""], ...vs.filter(v => (mesVilles.has(v.nom) || anciennes.has(v.nom) || v.nom === filtres.ville) && (!filtres.pays || v.pays === filtres.pays)).map(v => [`${v.nom} (${mesVilles.get(v.nom) || 0})`, v.nom])], filtres.ville);
   options($("#fStatut"), [["Tous les statuts", ""], ...STATUTS.map(x => [x.nom, x.nom]), [PARTI, PARTI]], filtres.statut);
   if ($("#fQ").value !== filtres.q) $("#fQ").value = filtres.q;
 
+  $("#ongletFiches").textContent = suisAdmin() ? "Fiches" : "Mes fiches";
+  $("#listeNote").hidden = suisAdmin();
   afficherCarte(vs);
   afficherBarres(vs);
   afficherAssemblees();
@@ -163,7 +167,7 @@ let assembleesDe = "";                 // ville choisie sur la carte
 function voirAssemblees(ville) { assembleesDe = ville; cacherTip(); afficherAssemblees(); }
 function afficherAssemblees() {
   evolutionAssemblees();
-  const liste = ETAT.assemblees.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(a.nom, b.nom)), sans = actifs().filter(m => !assemblee(m.assemblee_id)).length;
+  const liste = ETAT.assemblees.slice().sort((a, b) => alpha(a.ville, b.ville) || alpha(a.nom, b.nom)), sans = chiffres().sans;
   if (!liste.some(a => a.ville === assembleesDe)) assembleesDe = "";
   $("#asmResume").textContent = liste.length ? `${pluriel(liste.length, "assemblée")} dans ${pluriel(new Set(liste.map(a => a.ville)).size, "ville")}. ${sans ? `${pluriel(sans, "personne")} sans assemblée indiquée.` : ""}` : "";
   $("#asmFiltre").hidden = !assembleesDe;
@@ -185,7 +189,7 @@ function evolutionAssemblees() {
   $("#asmSansDate").textContent = sans ? `${pluriel(sans, "assemblée")} sans date de création, non ${sans > 1 ? "comptées" : "comptée"} ici.` : "";
 }
 /* Dirigeants : ceux dont la fiche le dit, puis les noms écrits sur l'assemblée, sans répéter. */
-const chefsFiches = a => membresAssemblee(a.id).filter(m => m.statut === "Dirigeant d'assemblée").map(nomComplet);
+const chefsFiches = a => !suisAdmin() && equipe ? equipe.dirigeants[a.id] || [] : membresAssemblee(a.id).filter(m => m.statut === "Dirigeant d'assemblée").map(nomComplet);
 function dirigeants(a) {
   const noms = chefsFiches(a);
   (a.dirigeant || "").split(",").map(x => x.trim()).filter(Boolean).forEach(x => { if (!noms.some(n => norm(n) === norm(x))) noms.push(x); });
@@ -193,7 +197,7 @@ function dirigeants(a) {
 }
 const detailsOuverts = new Set();
 function carteAssemblee(a) {
-  const gens = membresAssemblee(a.id), chefs = dirigeants(a), mienne = maFiche()?.assemblee_id === a.id;
+  const gens = suisAdmin() ? membresAssemblee(a.id) : [], nb = chiffres().assemblees.get(a.id) || 0, chefs = dirigeants(a), mienne = maFiche()?.assemblee_id === a.id;
   const choisir = bouton(mienne ? "La quitter" : "C'est la mienne", "sm", () => {
     const f = maFiche();
     if (!f) return informer("Complétez d'abord vos informations", "Cliquez sur votre nom, puis sur « Compléter mes informations » : vous pourrez y choisir votre assemblée.");
@@ -207,8 +211,8 @@ function carteAssemblee(a) {
       a.annee_creation ? h("div", { class: "sub" }, a.date_creation ? `Créée le ${fmtDate(a.date_creation)}` : `Créée en ${a.annee_creation}`) : null,
       h("div", { class: "sub" }, chefs.length ? `${chefs.length > 1 ? "Dirigeants" : "Dirigeant"} : ${chefs.join(", ")}` : "Dirigeant non indiqué")),
     h("div", { class: "act" }, choisir, peutCorriger(a.ajoute_par_id) ? [btnIcone("modifier", "Modifier cette assemblée", () => ouvrirAssemblee(a)), btnIcone("supprimer", "Supprimer cette assemblée", async () => {
-      if (await confirmer(`Supprimer « ${a.nom} » ?`, gens.length ? `Les fiches des ${pluriel(gens.length, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
-    })] : null)), gens.length ? plus : h("div", { class: "sub" }, "Personne ne l'a encore choisie."));
+      if (await confirmer(`Supprimer « ${a.nom} » ?`, nb ? `Les fiches des ${pluriel(nb, "personne")} restent, sans assemblée.` : "Cette action est définitive.")) ecrire(null, () => sb.from("assemblees").delete().eq("id", a.id), ["assemblees", "membres"]);
+    })] : null)), gens.length ? plus : h("div", { class: "sub" }, nb ? pluriel(nb, "personne") : "Personne ne l'a encore choisie."));
 }
 /* Liste des assemblées dans un formulaire : celles de la ville écrite d'abord. */
 function remplirAssemblees(f, valeur = f.assemblee.value) {
@@ -397,7 +401,7 @@ $("#zoomReset").addEventListener("click", () => { deplacer(0, 0, 1); $("#carteCa
   svg.addEventListener("mousemove", e => {
     const p = e.target.dataset.pays;
     if (!p || p === cartePays || doigts.size) { if (!e.target.classList.contains("bubble")) cacherTip(); return; }
-    montrerTip(e, p, [["Fiches", nombre(ETAT.membres.filter(m => paysDe(m.ville) === p).length)]]);
+    montrerTip(e, p, [["Fiches", nombre(somme(villes().filter(v => v.pays === p), "fiches"))]]);
   });
   svg.addEventListener("mouseleave", cacherTip);
 
@@ -444,8 +448,7 @@ $("#zoomReset").addEventListener("click", () => { deplacer(0, 0, 1); $("#carteCa
 /* Arrivée : l'année indiquée, sinon celle du premier contact. Un départ est déduit l'année où il a lieu. */
 const anneeArrivee = m => m.annee_integration || parseInt((jour(m.date_rencontre) || jour(m.cree_le)).slice(0, 4), 10);
 function parAnnee() {
-  const compte = compter(ETAT.membres, anneeArrivee);
-  const departs = compter(ETAT.membres.filter(estParti), m => Math.max(anneeArrivee(m) || 0, Number(jour(m.parti_le).slice(0, 4))));
+  const { arrivees: compte, departs } = chiffres();
   const annees = [...compte.keys()].filter(Number.isFinite);
   if (!annees.length) return [];
   const out = [], max = Math.max(...annees, ...departs.keys());
@@ -522,8 +525,8 @@ function afficherListe(vs) {
   $("#fEffacer").hidden = !actif;
 
   const hote = $("#list"), anciens = filtres.ville && !q && !filtres.statut ? blocAnciens(filtres.ville) : null;
-  if (!ETAT.membres.length) return hote.replaceChildren(vide("Aucune fiche pour l'instant. Enregistrez la première personne rencontrée.", btnAjouter("Nouvelle fiche", "add-membre")));
-  if (!res.length) return hote.replaceChildren(vide(anciens ? "Personne dans cette ville actuellement." : "Aucune fiche ne correspond à ces filtres."), anciens || "");
+  if (!ETAT.membres.length) return hote.replaceChildren(vide(suisAdmin() ? "Aucune fiche pour l'instant. Enregistrez la première personne rencontrée." : "Vous n'avez pas encore de fiche. Enregistrez une personne rencontrée.", btnAjouter("Nouvelle fiche", "add-membre")));
+  if (!res.length) return hote.replaceChildren(vide(anciens ? "Personne dans cette ville actuellement." : suisAdmin() ? "Aucune fiche ne correspond à ces filtres." : "Aucune de vos fiches ne correspond."), anciens || "");
 
   const bloc = v => {
     const liste = parVille.get(v.nom).sort((a, b) => alpha(nomComplet(a), nomComplet(b))), k = compter(liste, "statut");
@@ -918,7 +921,7 @@ function lignePriere(p, m) {
         `${p.auteur}, ${fmtCourt(p.confie_le)}`, fait ? ` · exaucé le ${fmtCourt(p.exauce_le)}` : ""),
       h("button", { class: "imp", type: "button", "aria-label": `Importunité : ${resumeImportunite(p)}. ${fait ? "Voir le détail" : "Ajouter"}`, onclick: () => ouvrirImportunite(p) }, "Importunité : ", h("b", null, resumeImportunite(p)), fait ? null : ico("plus")),
       avancementImportunite(p)),
-    h("div", { class: "act" }, bEx, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
+    h("div", { class: "act" }, peutCorriger(p.auteur_id) ? bEx : null, peutCorriger(p.auteur_id) ? btnIcone("supprimer", "Supprimer ce sujet", async () => {
       if (await confirmer("Supprimer ce sujet de prière ?", p.texte.slice(0, 160))) ecrire(null, () => sb.from("prieres").delete().eq("id", p.id), ["prieres"]);
     }) : null));
 }
@@ -1114,7 +1117,7 @@ function afficherJeune() {
   const { p, c } = jeunesEffectues();
   kpis("#kpiJeune", [
     ["Jeûnes en cours", actuels.length, proch ? (actuels.length > 1 ? `le plus récent : ${proch.titre}` : proch.titre) : "aucun pour l'instant"],
-    ["Participants", gens.length, proch ? `à « ${proch.titre} »` : "aucun jeûne en cours"],
+    ["Participants", gens.length, proch ? `à «\u00a0${proch.titre}\u00a0»` : "aucun jeûne en cours"],
     ["Objectif", proch?.nombre ? `${Math.floor(Math.min(100, faitsJeune(proch.id) / proch.nombre * 100))} %` : "—", proch?.nombre ? `${nombre(faitsJeune(proch.id))} sur ${pluriel(proch.nombre, "jeûne")}` : "aucun objectif fixé"],
     ["Jeûnes effectués", p + c, detailJeunes(p, c) || "aucun pour l'instant"]
   ]);
@@ -1147,20 +1150,28 @@ function afficherDiagJeune() {
   $("#diagTable").replaceChildren(tableau(["Jeûne", "Partiels", "Complets", "Total", "Participants"], data.map(d => [d.j.titre, d.p, d.c, d.p + d.c, d.n])));
 }
 function carteJeune(j) {
-  const fini = jeuneFini(j), gens = jeuneurs(j.id);
-  const lignes = h("ul", { class: "journal" }, gens.map(x => h("li", null, avatar(x.auteur, x.auteur_id),
-    h("span", { class: "grow" }, h("b", null, x.auteur), h("br"), [detailJeunes(x.p, x.c), x.rp + x.rc ? `${x.etat === "En cours" ? "en cours" : "prévu"} : ${detailJeunes(x.rp, x.rc)}` : ""].filter(Boolean).join(" · ") || "participe"), badge(x.etat, ETATS_JEUNE[x.etat]))));
-  return h("article", { class: "sortie reunion" + (fini ? "" : " avenir") }, h("div", { class: "date-box jeune", "aria-hidden": "true" }, ico("jeune")),
-    h("div", { class: "main" }, h("h3", null, j.titre),
-      h("div", { class: "lieu" }, [typeJeune(j), j.forme, `Défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
-    bouton("Faire mon compte rendu", fini ? "" : "primary", () => ouvrirRapport(j)),
-    suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
-      if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
-    })) : null,
-    j.note ? h("p", { class: "note-txt" }, h("b", null, "Objet : "), j.note) : null,
-    h("div", { class: "note-txt jeune-obj" }, h("b", null, resumeJeune(j)), !j.nombre && suisAdmin() ? h("button", { class: "lien", type: "button", onclick: () => ouvrirJeune(j, "nombre") }, "Fixer un objectif") : null, barreJeune(j)),
-    h("div", { class: "note-txt jeuneurs" }, !gens.length ? "Aucun participant pour l'instant."
-      : gens.length > 5 ? h("details", { class: "chiffres" }, h("summary", null, `Voir les ${gens.length} participants`), lignes) : [h("b", null, pluriel(gens.length, "participant")), lignes]));
+  const fini = jeuneFini(j), gens = jeuneurs(j.id), fait = faitsJeune(j.id);
+  const lignes = h("ul", { class: "jc-liste" }, gens.map(x => {
+    const reste = detailJeunes(x.rp, x.rc), faits = detailJeunes(x.p, x.c);
+    return h("li", null, avatar(x.auteur, x.auteur_id), h("b", null, x.auteur), faits ? h("span", null, faits) : null,
+      reste || !faits ? badge(reste ? `${x.etat === "En cours" ? "en cours" : "prévu"} : ${reste}` : "participe", ETATS_JEUNE[x.etat]) : null);
+  }));
+  return h("article", { class: "jeune-carte" + (fini ? "" : " avenir") },
+    h("header", null, h("div", { class: "date-box jeune", "aria-hidden": "true" }, ico("jeune")),
+      h("div", { class: "main" }, h("h3", null, j.titre), h("div", { class: "lieu" }, [typeJeune(j), j.forme, `Défini par ${j.ajoute_par}`].filter(Boolean).join(" · "))),
+      suisAdmin() ? h("div", { class: "act" }, btnIcone("modifier", "Modifier ce jeûne", () => ouvrirJeune(j)), btnIcone("supprimer", "Supprimer ce jeûne", async () => {
+        if (await confirmer(`Supprimer « ${j.titre} » ?`, "Il disparaîtra pour toute l'équipe, avec les comptes rendus des participants.")) ecrire(null, () => sb.from("temps_jeune").delete().eq("id", j.id), ["temps_jeune", "jeune_inscrits"]);
+      })) : null),
+    h("div", { class: "jc-corps" },
+      h("div", { class: "jc-objectif" },
+        j.note ? h("p", { class: "jc-objet" }, h("b", null, "Objet : "), j.note) : null,
+        h("p", { class: "jc-total" }, h("b", null, nombre(fait)), j.nombre ? ` / ${pluriel(j.nombre, "jeûne")}` : fait > 1 ? " jeûnes effectués" : " jeûne effectué",
+          !j.nombre && suisAdmin() ? h("button", { class: "lien", type: "button", onclick: () => ouvrirJeune(j, "nombre") }, "Fixer un objectif") : null),
+        barreJeune(j),
+        bouton("Faire mon compte rendu", fini ? "" : "primary", () => ouvrirRapport(j))),
+      h("div", { class: "jc-gens" }, !gens.length ? h("p", { class: "muted-line" }, "Aucun participant pour l'instant.")
+        : fini || gens.length > 5 ? h("details", { class: "chiffres" }, h("summary", null, gens.length > 1 ? `Voir les ${gens.length} participants` : "Voir le participant"), lignes)
+        : [h("h4", null, pluriel(gens.length, "participant")), lignes])));
 }
 let jeuneEdite = null;
 function ouvrirJeune(j, champ) {
@@ -1259,7 +1270,7 @@ function afficherEvangelisation() {
   ]);
   afficherActionsAnnees();
   $("#sortieList").classList.toggle("liste-actions", nb > 0);
-  $("#sortieList").replaceChildren(...(nb ? liste.map(carteSortie) : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
+  $("#sortieList").replaceChildren(...(nb ? [teteActions(), ...liste.map(carteSortie)] : [vide("Aucune action enregistrée pour l'instant.", btnAjouter("Nouvelle action", "add-sortie"))]));
 }
 /* Totaux de chaque année, jusqu'à l'année en cours. */
 const MESURES = [["Actions", "actions"], ["Participants", "participants"], ["Frères et sœurs", "equipe"], ["Conversions", "conversions"], ["Restaurations", "restaurations"], ["Baptêmes", "baptemes"]];
@@ -1275,14 +1286,17 @@ function afficherActionsAnnees() {
   $("#actionAnTable").replaceChildren(...(data.length ? data.slice().reverse().map(d => h("section", { class: "bilan" }, h("h3", null, d.annee),
     d.actions ? h("div", { class: "stats" }, MESURES.map(([nom, k]) => stat(d[k], nom))) : h("p", { class: "muted-line" }, "Aucune action cette année-là."))) : [h("div", { class: "muted-line" }, "Aucune action enregistrée pour l'instant.")]));
 }
+/* Grand écran : les noms des colonnes une seule fois, en haut de la liste. */
+const teteActions = () => h("div", { class: "tete-actions", "aria-hidden": "true" }, h("span", null, "Date"), h("span", null, "Lieu"),
+  h("div", null, FRUITS.map(([, un, pl]) => h("span", null, (t => t[0].toUpperCase() + t.slice(1))(pl || un + "s")))));
 function carteSortie(x) {
-  const anciens = ANCIENS_FRUITS.filter(([k]) => entier(x[k]));
+  const anciens = ANCIENS_FRUITS.filter(([k]) => entier(x[k])).map(([k, un, pl]) => { const n = entier(x[k]); return `${nombre(n)} ${n > 1 ? pl || un + "s" : un}`; });
   return h("article", { class: "sortie action" }, boiteDate(x.date_sortie),
-    h("div", { class: "main" }, h("h3", null, endroitAction(x)), h("div", { class: "lieu" }, [x.lieu, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
+    h("div", { class: "main" }, h("h3", null, endroitAction(x)), h("div", { class: "lieu" }, [x.lieu, ...anciens, `ajouté par ${x.ajoute_par}`].filter(Boolean).join(" · "))),
     peutCorriger(x.ajoute_par_id) ? h("div", { class: "act" }, btnIcone("modifier", "Modifier cette action", () => ouvrirSortie(x)), btnIcone("supprimer", "Supprimer cette action", async () => {
       if (await confirmer("Supprimer cette action ?", `${endroitAction(x)}, le ${fmtDate(x.date_sortie)}.`)) ecrire(null, () => sb.from("sorties").delete().eq("id", x.id), ["sorties"]);
     })) : null,
-    h("div", { class: "stats" }, [...FRUITS, ...anciens].map(([k, un, pl]) => { const n = entier(x[k]); return stat(n, n > 1 ? pl || un + "s" : un); })),
+    h("div", { class: "stats" }, FRUITS.map(([k, un, pl]) => { const n = entier(x[k]); return stat(n, n > 1 ? pl || un + "s" : un); })),
     x.note ? h("p", { class: "note-txt" }, x.note) : null);
 }
 let sortieEditee = null;

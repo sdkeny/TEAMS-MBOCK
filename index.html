@@ -242,7 +242,7 @@
 
     <div class="onglets" id="ongletsEffectifs" role="group" aria-label="Affichage des effectifs">
       <button type="button" data-onglet="carte" aria-pressed="true"><svg class="ico"><use href="#i-lieu"/></svg>Carte</button>
-      <button type="button" data-onglet="fiches" aria-pressed="false"><svg class="ico"><use href="#i-effectifs"/></svg>Fiches</button>
+      <button type="button" data-onglet="fiches" aria-pressed="false"><svg class="ico"><use href="#i-effectifs"/></svg><span id="ongletFiches">Fiches</span></button>
       <button type="button" data-onglet="assemblees" aria-pressed="false"><svg class="ico"><use href="#i-accueil"/></svg>Assemblées</button>
       <button type="button" data-onglet="evolution" aria-pressed="false"><svg class="ico"><use href="#i-courbe"/></svg>Évolution</button>
     </div>
@@ -308,6 +308,7 @@
     </section>
 
     <section class="panel fiches" id="liste" data-volet="fiches" aria-label="Fiches" hidden>
+    <p class="liste-note" id="listeNote" hidden><svg class="ico"><use href="#i-cadenas"/></svg><span>Vous voyez votre fiche et celles que vous avez enregistrées. Les autres sont réservées aux administrateurs.</span></p>
     <div class="filters">
       <label class="field large"><svg class="ico"><use href="#i-recherche"/></svg>
         <input id="fQ" type="search" placeholder="Rechercher un nom, une ville…" autocomplete="off" aria-label="Rechercher une fiche"></label>
@@ -404,6 +405,7 @@
     </div>
     <dl class="kpis" id="kpiJeune"></dl>
     <section><h2 class="titre-liste">En cours</h2><div id="jeuneAvenir"></div></section>
+    <section id="jeunesPasses" hidden><h2 class="titre-liste">Terminés</h2><div id="jeunePasse"></div></section>
     <section class="panel" id="diagJeune" hidden>
       <div class="panel-head"><h2>Jeûnes partiels et complets</h2>
         <label class="field petit"><svg class="ico"><use href="#i-filtre"/></svg><select id="diagEtat" aria-label="Comptes rendus affichés"></select></label></div>
@@ -412,7 +414,6 @@
       <ul class="dj" id="diagBarres"></ul>
       <details class="chiffres"><summary>Voir les chiffres</summary><div id="diagTable"></div></details>
     </section>
-    <section id="jeunesPasses" hidden><h2 class="titre-liste">Terminés</h2><div id="jeunePasse"></div></section>
   </section>
 
   <!-- ======================= ÉVANGÉLISATION ======================= -->
@@ -939,7 +940,8 @@
     et, s'il choisit d'en mettre une, sa photo de profil.</p>
   <p><b>Pourquoi.</b> Accompagner les personnes qui le souhaitent et organiser la vie de l'équipe. Ces informations peuvent révéler des convictions
     religieuses : elles ne sont ni vendues, ni transmises à des tiers.</p>
-  <p><b>Qui y accède.</b> Uniquement les membres de l'équipe dont le compte a été validé. Les administrateurs seuls peuvent exporter les données.</p>
+  <p><b>Qui y accède.</b> Une fiche, ses commentaires et ses sujets de prière ne sont visibles que de la personne concernée, si elle a un compte, de celle qui l'a enregistrée et des administrateurs.
+    Les autres membres validés voient des totaux sans nom, le nom et la photo des comptes, le nom des dirigeants d'assemblée, les sujets de prière de toute l'équipe et les comptes rendus de jeûne. Les administrateurs seuls peuvent exporter les données.</p>
   <p><b>Combien de temps.</b> Les fiches sans activité depuis 24 mois sont signalées aux administrateurs pour être supprimées.</p>
   <p><b>Où.</b> La base est hébergée par Supabase et le site par GitHub, tous deux liés par leurs conditions de traitement des données.
     Le site n'utilise ni publicité ni mesure d'audience ; votre navigateur conserve seulement votre session et votre choix de thème.
@@ -948,7 +950,7 @@
     <span class="rgpd-contact"></span> La réponse intervient sous un mois. Vous pouvez aussi saisir la CNIL (cnil.fr).</p>
   <h3>Message à remettre à une personne rencontrée</h3>
   <p class="message-type" id="messageType">Bonjour, avec votre accord, l'équipe Mbock garde votre prénom, votre nom et vos coordonnées pour vous recontacter.
-    Seuls les membres de l'équipe y ont accès. Vous pouvez à tout moment demander à les voir, les corriger ou les effacer.</p>
+    Seuls la personne qui vous a rencontré et les administrateurs de l'équipe y ont accès. Vous pouvez à tout moment demander à les voir, les corriger ou les effacer.</p>
   <div class="modal-foot"><button class="btn" type="button" id="btnCopierMessage">Copier le message</button></div>
 </div>
 

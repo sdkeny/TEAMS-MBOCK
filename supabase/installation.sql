@@ -320,7 +320,7 @@ create index if not exists idx_heures_objectif     on public.priere_heures (obje
 -- Version de la base : le site vérifie qu'elle est à jour, et la tâche
 -- planifiée l'appelle pour garder le projet actif. Ne révèle aucune donnée.
 create or replace function public.version_base()
-returns integer language sql stable set search_path = '' as $$ select 22 $$;
+returns integer language sql stable set search_path = '' as $$ select 23 $$;
 
 create or replace function public.base64url(octets bytea)
 returns text language sql immutable set search_path = '' as $$ select translate(encode(octets, 'base64'), E'+/=\n', '-_') $$;
@@ -502,6 +502,32 @@ returns boolean language sql security definer set search_path = '' stable as $$
   select exists (select 1 from public.profils where id = auth.uid() and valide and role = 'super');
 $$;
 
+-- Totaux de l'équipe pour tous les membres : des nombres, et le nom des dirigeants
+-- d'assemblée. Aucune fiche n'est révélée (voir les règles « membres » plus bas).
+create or replace function public.chiffres_equipe()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.est_valide() then raise exception 'Compte non validé.'; end if;
+  return (
+    with m as (
+      select statut, ville, assemblee_id, prenom, nom, (parti_le is not null and parti_le <= current_date) as parti, parti_le,
+             coalesce(annee_integration, extract(year from date_rencontre)::integer) as arrivee
+        from public.membres),
+    a as (select * from m where not parti)
+    select jsonb_build_object(
+      'total',      (select count(*) from a),
+      'partis',     (select count(*) from m where parti),
+      'sans',       (select count(*) from a where assemblee_id is null),
+      'statuts',    (select coalesce(jsonb_object_agg(k, n), '{}') from (select statut k, count(*) n from a group by 1) x),
+      'villes',     (select coalesce(jsonb_object_agg(k, n), '{}') from (select ville k, count(*) n from a group by 1) x),
+      'assemblees', (select coalesce(jsonb_object_agg(k, n), '{}') from (select assemblee_id k, count(*) n from a where assemblee_id is not null group by 1) x),
+      'dirigeants', (select coalesce(jsonb_object_agg(k, n), '{}') from (select assemblee_id k, jsonb_agg(trim(prenom || ' ' || nom) order by prenom, nom) n
+                       from a where assemblee_id is not null and statut = 'Dirigeant d''assemblée' group by 1) x),
+      'arrivees',   (select coalesce(jsonb_object_agg(k, n), '{}') from (select arrivee k, count(*) n from m where arrivee is not null group by 1) x),
+      'departs',    (select coalesce(jsonb_object_agg(k, n), '{}') from (select greatest(arrivee, extract(year from parti_le)::integer) k, count(*) n from m where parti group by 1) x)));
+end;
+$$;
+
 -- Changement de rôle : seul le principal, jamais vers « super », 4 administrateurs
 -- au plus. (Depuis l'éditeur SQL, auth.uid() est vide : tout reste possible.)
 create or replace function public.controler_role()
@@ -604,7 +630,7 @@ begin
   new.maj_le := now();
   -- Le lien avec un compte ne se pose qu'à l'inscription.
   if tg_op = 'INSERT' then new.compte_id := null;
-  elsif new.compte_id is not null then new.compte_id := old.compte_id; end if;
+  elsif new.compte_id is not null or exists (select 1 from auth.users where id = old.compte_id) then new.compte_id := old.compte_id; end if;
   if new.consentement and (tg_op = 'INSERT' or not old.consentement) then
     new.consentement_le := current_date;
     select nom into new.consentement_par from public.profils where id = auth.uid();
@@ -824,14 +850,14 @@ grant select, update (nom, role) on public.profils to authenticated;
 
 revoke all on function
   public.creer_profil(), public.creer_fiche_inscription(uuid, text, jsonb), public.ville_declaree(jsonb), public.completer_ma_fiche(jsonb), public.controler_role(), public.signer(), public.controler_consentement(), public.noter_passage(),
-  public.est_valide(), public.est_admin(), public.est_super(), public.verifier_cible(uuid),
+  public.est_valide(), public.est_admin(), public.est_super(), public.chiffres_equipe(), public.verifier_cible(uuid),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text),
   public.rejoindre_visio(uuid), public.base64url(bytea),
   public.assemblee_declaree(jsonb, text, uuid, text), public.assemblees_inscription(), public.remplacer_calendrier(jsonb)
   from public, anon, authenticated;
 grant execute on function
-  public.est_valide(), public.est_admin(), public.est_super(),
+  public.est_valide(), public.est_admin(), public.est_super(), public.chiffres_equipe(),
   public.liste_comptes(), public.definir_acces(uuid, boolean), public.supprimer_compte(uuid),
   public.admin_reinit_mdp(uuid, text), public.importer_sauvegarde(jsonb), public.definir_photo(text), public.completer_ma_fiche(jsonb), public.rejoindre_visio(uuid), public.remplacer_calendrier(jsonb)
   to authenticated;
@@ -847,12 +873,28 @@ begin
                            'sorties','retraites','reunions','objectifs','priere_heures','parametres',
                            'passages','temps_jeune','jeune_inscrits','assemblees','importunites','calendrier'] loop
     execute format('alter table public.%I enable row level security', t);
-    -- Tout compte validé peut lire toutes les tables.
+    -- Tout compte validé peut lire ; les données personnelles sont restreintes juste après.
     execute format('drop policy if exists %I on public.%I', t || '_lecture', t);
     execute format('create policy %I on public.%I for select to authenticated using ((select public.est_valide()))', t || '_lecture', t);
   end loop;
 end;
 $$;
+
+-- Données personnelles : chacun ne voit que sa fiche et celles qu'il a enregistrées ;
+-- les administrateurs voient tout. Commentaires, villes précédentes et sujets de
+-- prière d'une personne suivent sa fiche (« exists » applique la règle de membres).
+drop policy if exists membres_lecture on public.membres;
+create policy membres_lecture on public.membres for select to authenticated
+  using ((select public.est_valide()) and ((select public.est_admin()) or compte_id = (select auth.uid()) or ajoute_par_id = (select auth.uid())));
+drop policy if exists commentaires_lecture on public.commentaires;
+create policy commentaires_lecture on public.commentaires for select to authenticated
+  using ((select public.est_valide()) and exists (select 1 from public.membres m where m.id = membre_id));
+drop policy if exists passages_lecture on public.passages;
+create policy passages_lecture on public.passages for select to authenticated
+  using ((select public.est_valide()) and exists (select 1 from public.membres m where m.id = membre_id));
+drop policy if exists prieres_lecture on public.prieres;
+create policy prieres_lecture on public.prieres for select to authenticated
+  using ((select public.est_valide()) and (membre_id is null or auteur_id = (select auth.uid()) or exists (select 1 from public.membres m where m.id = membre_id)));
 
 -- Profils : chacun voit le sien, même en attente de validation.
 -- Seul le principal distribue les rôles (limites : trigger profils_role).
@@ -875,17 +917,37 @@ create policy villes_ajout on public.villes for insert to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['membres','assemblees','commentaires','prieres','sorties','retraites','reunions','passages','jeune_inscrits','importunites'] loop
+  foreach t in array array['membres','assemblees','sorties','retraites','reunions','jeune_inscrits'] loop
     execute format('drop policy if exists %I on public.%I', t || '_ajout', t);
     execute format('create policy %I on public.%I for insert to authenticated with check ((select public.est_valide()))', t || '_ajout', t);
   end loop;
-  -- Fiches et sujets de prière : tout le monde met à jour (statut, exaucement…).
-  foreach t in array array['membres','prieres'] loop
-    execute format('drop policy if exists %I on public.%I', t || '_maj', t);
-    execute format('create policy %I on public.%I for update to authenticated using ((select public.est_valide())) with check ((select public.est_valide()))', t || '_maj', t);
-  end loop;
 end;
 $$;
+
+-- On n'ajoute rien sur une fiche que l'on ne voit pas.
+drop policy if exists commentaires_ajout on public.commentaires;
+create policy commentaires_ajout on public.commentaires for insert to authenticated
+  with check ((select public.est_valide()) and exists (select 1 from public.membres m where m.id = membre_id));
+drop policy if exists passages_ajout on public.passages;
+create policy passages_ajout on public.passages for insert to authenticated
+  with check ((select public.est_valide()) and exists (select 1 from public.membres m where m.id = membre_id));
+drop policy if exists prieres_ajout on public.prieres;
+create policy prieres_ajout on public.prieres for insert to authenticated
+  with check ((select public.est_valide()) and (membre_id is null or exists (select 1 from public.membres m where m.id = membre_id)));
+drop policy if exists importunites_ajout on public.importunites;
+create policy importunites_ajout on public.importunites for insert to authenticated
+  with check ((select public.est_valide()) and exists (select 1 from public.prieres p where p.id = priere_id));
+
+-- Fiches : la personne elle-même, qui l'a enregistrée, ou un administrateur.
+drop policy if exists membres_maj on public.membres;
+create policy membres_maj on public.membres for update to authenticated
+  using ((select public.est_valide()) and ((select public.est_admin()) or compte_id = (select auth.uid()) or ajoute_par_id = (select auth.uid())))
+  with check ((select public.est_valide()) and ((select public.est_admin()) or compte_id = (select auth.uid()) or ajoute_par_id = (select auth.uid())));
+-- Sujets de prière : leur auteur ou un administrateur.
+drop policy if exists prieres_maj on public.prieres;
+create policy prieres_maj on public.prieres for update to authenticated
+  using ((select public.est_valide()) and (auteur_id = (select auth.uid()) or (select public.est_admin())))
+  with check ((select public.est_valide()) and (membre_id is null or exists (select 1 from public.membres m where m.id = membre_id)));
 
 -- Sorties, retraites et réunions : corrigées par leur auteur ou un administrateur.
 drop policy if exists sorties_maj on public.sorties;

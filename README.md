@@ -27,8 +27,10 @@ Ces règles sont appliquées par la base, pas seulement par le site.
 
 | | Non validé | Membre | Admin | Principal |
 |---|:-:|:-:|:-:|:-:|
-| Lire les données | | ✓ | ✓ | ✓ |
-| Ajouter et modifier des fiches, des sujets de prière | | ✓ | ✓ | ✓ |
+| Voir les totaux, les actions, les retraites, les réunions, les jeûnes, les sujets de prière de l'équipe | | ✓ | ✓ | ✓ |
+| Voir et modifier une fiche, ses commentaires, ses villes et ses sujets de prière | | la sienne et celles qu'il a enregistrées | ✓ | ✓ |
+| Ajouter une fiche, un sujet de prière | | ✓ | ✓ | ✓ |
+| Marquer un sujet « exaucé » | | l'auteur du sujet | ✓ | ✓ |
 | Compléter ses informations, mettre ou retirer sa photo de profil | | ✓ | ✓ | ✓ |
 | Créer une assemblée de maison, choisir la sienne | | ✓ | ✓ | ✓ |
 | Participer à un jeûne et ajouter ses comptes rendus | | ✓ | ✓ | ✓ |
